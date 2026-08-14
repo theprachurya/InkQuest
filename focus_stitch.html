@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+
+<html lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>Focus Mode - Kinetic Ink</title>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Anybody:ital,wght@0,100..900;1,100..900&amp;family=JetBrains+Mono:ital,wght@0,100..800;1,100..800&amp;family=Work+Sans:ital,wght@0,100..900;1,100..900&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script id="tailwind-config">
+        tailwind.config = {
+            darkMode: "class",
+            theme: {
+                extend: {
+                    "colors": {
+                        "on-surface-variant": "#5d3f3b",
+                        "surface-dim": "#dcd9d9",
+                        "tertiary-fixed-dim": "#efc100",
+                        "on-secondary-container": "#fefcff",
+                        "on-background": "#1c1b1b",
+                        "on-primary-fixed-variant": "#930005",
+                        "primary": "#bc000a",
+                        "on-surface": "#1c1b1b",
+                        "on-tertiary-container": "#4e3d00",
+                        "on-tertiary": "#ffffff",
+                        "secondary": "#0054cb",
+                        "on-error": "#ffffff",
+                        "inverse-on-surface": "#f3f0ef",
+                        "error-container": "#ffdad6",
+                        "surface-tint": "#c0000a",
+                        "on-tertiary-fixed-variant": "#574500",
+                        "surface-container-high": "#ebe7e7",
+                        "surface-container": "#f0edec",
+                        "secondary-fixed-dim": "#b1c5ff",
+                        "primary-container": "#e2241f",
+                        "outline-variant": "#e7bdb7",
+                        "on-secondary": "#ffffff",
+                        "secondary-container": "#2d6deb",
+                        "on-primary": "#ffffff",
+                        "background": "#fcf9f8",
+                        "tertiary-fixed": "#ffe086",
+                        "surface-container-highest": "#e5e2e1",
+                        "primary-fixed-dim": "#ffb4aa",
+                        "on-primary-container": "#fffbff",
+                        "surface": "#fcf9f8",
+                        "tertiary": "#735c00",
+                        "on-secondary-fixed-variant": "#0040a0",
+                        "on-error-container": "#93000a",
+                        "surface-container-lowest": "#ffffff",
+                        "secondary-fixed": "#dae2ff",
+                        "on-tertiary-fixed": "#231a00",
+                        "inverse-surface": "#313030",
+                        "inverse-primary": "#ffb4aa",
+                        "tertiary-container": "#cfa700",
+                        "surface-variant": "#e5e2e1",
+                        "on-secondary-fixed": "#001847",
+                        "primary-fixed": "#ffdad5",
+                        "outline": "#926f6a",
+                        "error": "#ba1a1a",
+                        "surface-container-low": "#f6f3f2",
+                        "surface-bright": "#fcf9f8",
+                        "on-primary-fixed": "#410001"
+                    },
+                    "borderRadius": {
+                        "DEFAULT": "0.25rem",
+                        "lg": "0.5rem",
+                        "xl": "0.75rem",
+                        "full": "9999px"
+                    },
+                    "spacing": {
+                        "margin": "32px",
+                        "gutter": "24px",
+                        "unit": "4px",
+                        "offset-shadow": "6px"
+                    },
+                    "fontFamily": {
+                        "headline-md": ["Anybody"],
+                        "label-mono": ["JetBrains Mono"],
+                        "headline-lg-mobile": ["Anybody"],
+                        "display-xl": ["Anybody"],
+                        "body-md": ["Work Sans"],
+                        "body-lg": ["Work Sans"],
+                        "headline-lg": ["Anybody"]
+                    },
+                    "fontSize": {
+                        "headline-md": ["24px", { "lineHeight": "1.3", "fontWeight": "800" }],
+                        "label-mono": ["14px", { "lineHeight": "1.2", "fontWeight": "700" }],
+                        "headline-lg-mobile": ["32px", { "lineHeight": "1.2", "fontWeight": "800" }],
+                        "display-xl": ["64px", { "lineHeight": "1.1", "letterSpacing": "-0.04em", "fontWeight": "900" }],
+                        "body-md": ["16px", { "lineHeight": "1.5", "fontWeight": "400" }],
+                        "body-lg": ["18px", { "lineHeight": "1.6", "fontWeight": "500" }],
+                        "headline-lg": ["40px", { "lineHeight": "1.2", "letterSpacing": "-0.02em", "fontWeight": "800" }]
+                    }
+                }
+            }
+        }
+    </script>
+<style>
+        .halftone-bg {
+            background-color: #fcf9f8;
+            background-image: radial-gradient(#dcd9d9 15%, transparent 16%), radial-gradient(#dcd9d9 15%, transparent 16%);
+            background-size: 20px 20px;
+            background-position: 0 0, 10px 10px;
+        }
+        
+        .timer-shadow {
+            text-shadow: 
+                6px 6px 0px #1c1b1b,
+                -1px -1px 0 #1c1b1b,  
+                1px -1px 0 #1c1b1b,
+                -1px 1px 0 #1c1b1b,
+                1px 1px 0 #1c1b1b;
+        }
+
+        .blink {
+            animation: blinker 1s linear infinite;
+        }
+
+        @keyframes blinker {
+            50% { opacity: 0; }
+        }
+    </style>
+</head>
+<body class="halftone-bg min-h-screen w-full overflow-hidden flex flex-col items-center justify-center relative font-body-md text-on-background selection:bg-primary selection:text-on-primary">
+<!-- Screen Border -->
+<div class="pointer-events-none absolute inset-4 md:inset-8 border-[6px] border-on-background z-50"></div>
+<!-- Main Content Container -->
+<main class="relative z-10 flex flex-col items-center justify-center w-full max-w-4xl px-margin space-y-gutter md:space-y-margin">
+<!-- Top Status Chip -->
+<div class="bg-secondary text-on-secondary font-label-mono text-label-mono uppercase tracking-widest px-6 py-2 border-4 border-on-background shadow-[4px_4px_0px_0px_#1c1b1b] -skew-x-3 transform -translate-y-4">
+            QUEST IN PROGRESS...
+        </div>
+<!-- Timer Display -->
+<div class="relative group cursor-default">
+<h1 class="font-display-xl text-[100px] md:text-[200px] text-primary timer-shadow -skew-y-2 transform transition-transform duration-300 group-hover:-skew-y-1 group-hover:scale-105">
+                25<span class="blink">:</span>00
+            </h1>
+</div>
+<!-- Action Area -->
+<div class="pt-margin relative">
+<!-- Decorative Sticker (Using user placeholder) -->
+<img alt="A jagged, comic-book style explosion graphic indicating action or impact." class="absolute -top-12 -left-12 w-24 h-24 object-contain animate-[spin_10s_linear_infinite] z-20" src="https://lh3.googleusercontent.com/aida/AP1WRLv_5ouDxe4B0wHEm1qJEMw64zdER5AwDmjAvV7SCHIdnUfN9sweqCvmfmrMl4R3-Z9FQLPdaErc3Po44zaxEYOEhrng1kyPynsQFDHInUhxlQv3Hf3N64lsBUoGp-LUR4aeIDnekTfG9x9sN6toXCxFkrAL-Mazb5vrOE5rEAN7oce91LNx5Wr8WgT5_xabb3Wqf-ZhHDsAiO_974ml2YbyRIniRgBJ_KO-_cIuMRf0wRIv4QA85YX3BQ"/>
+<button class="relative z-10 bg-tertiary-container text-on-tertiary-container border-4 border-on-background px-8 py-4 font-headline-md text-headline-md shadow-[8px_8px_0px_0px_#1c1b1b] -skew-x-2 transform transition-all duration-150 hover:scale-105 hover:shadow-[12px_12px_0px_0px_#1c1b1b] hover:-skew-x-1 active:translate-x-[8px] active:translate-y-[8px] active:shadow-none focus:outline-none focus:ring-4 focus:ring-primary focus:ring-offset-4 focus:ring-offset-background">
+                FINISH BOSS FIGHT
+            </button>
+</div>
+</main>
+<script>
+        // Simple script to make the timer functional for effect
+        let minutes = 25;
+        let seconds = 0;
+        const timerElement = document.querySelector('h1');
+
+        setInterval(() => {
+            if (seconds === 0) {
+                if (minutes === 0) return;
+                minutes--;
+                seconds = 59;
+            } else {
+                seconds--;
+            }
+
+            const formattedMins = minutes.toString().padStart(2, '0');
+            const formattedSecs = seconds.toString().padStart(2, '0');
+            
+            timerElement.innerHTML = `${formattedMins}<span class="blink">:</span>${formattedSecs}`;
+        }, 1000);
+    </script>
+</body></html>

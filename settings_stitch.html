@@ -1,0 +1,352 @@
+<!DOCTYPE html>
+
+<html class="light" lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>Study Quest - Settings</title>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@700&amp;family=Work+Sans:wght@400;500&amp;family=Anybody:wght@800;900&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script id="tailwind-config">
+        tailwind.config = {
+            darkMode: "class",
+            theme: {
+                extend: {
+                    colors: {
+                        "error": "#ba1a1a",
+                        "surface-container": "#f0edec",
+                        "on-primary-fixed": "#410001",
+                        "surface": "#fcf9f8",
+                        "on-secondary": "#ffffff",
+                        "secondary-fixed-dim": "#b1c5ff",
+                        "on-primary-container": "#fffbff",
+                        "inverse-on-surface": "#f3f0ef",
+                        "tertiary-fixed-dim": "#efc100",
+                        "tertiary-container": "#cfa700",
+                        "on-secondary-container": "#fefcff",
+                        "surface-container-highest": "#e5e2e1",
+                        "on-tertiary-container": "#4e3d00",
+                        "secondary": "#0054cb",
+                        "on-primary": "#ffffff",
+                        "primary-container": "#e2241f",
+                        "on-error-container": "#93000a",
+                        "tertiary-fixed": "#ffe086",
+                        "surface-dim": "#dcd9d9",
+                        "surface-container-high": "#ebe7e7",
+                        "surface-variant": "#e5e2e1",
+                        "primary-fixed": "#ffdad5",
+                        "outline-variant": "#e7bdb7",
+                        "on-tertiary-fixed": "#231a00",
+                        "primary-fixed-dim": "#ffb4aa",
+                        "secondary-fixed": "#dae2ff",
+                        "on-surface-variant": "#5d3f3b",
+                        "primary": "#bc000a",
+                        "on-tertiary": "#ffffff",
+                        "inverse-primary": "#ffb4aa",
+                        "on-error": "#ffffff",
+                        "surface-tint": "#c0000a",
+                        "secondary-container": "#2d6deb",
+                        "on-tertiary-fixed-variant": "#574500",
+                        "outline": "#926f6a",
+                        "background": "#fcf9f8",
+                        "on-background": "#1c1b1b",
+                        "tertiary": "#735c00",
+                        "on-surface": "#1c1b1b",
+                        "on-primary-fixed-variant": "#930005",
+                        "on-secondary-fixed-variant": "#0040a0",
+                        "surface-container-lowest": "#ffffff",
+                        "surface-container-low": "#f6f3f2",
+                        "inverse-surface": "#313030",
+                        "surface-bright": "#fcf9f8",
+                        "on-secondary-fixed": "#001847",
+                        "error-container": "#ffdad6"
+                    },
+                    borderRadius: {
+                        "DEFAULT": "0.25rem",
+                        "lg": "0.5rem",
+                        "xl": "0.75rem",
+                        "full": "9999px"
+                    },
+                    spacing: {
+                        "unit": "4px",
+                        "offset-shadow": "6px",
+                        "gutter": "24px",
+                        "margin": "32px"
+                    },
+                    fontFamily: {
+                        "label-mono": ["JetBrains Mono"],
+                        "body-lg": ["Work Sans"],
+                        "headline-md": ["Anybody"],
+                        "headline-lg-mobile": ["Anybody"],
+                        "headline-lg": ["Anybody"],
+                        "display-xl": ["Anybody"],
+                        "body-md": ["Work Sans"]
+                    },
+                    fontSize: {
+                        "label-mono": ["14px", { lineHeight: "1.2", fontWeight: "700" }],
+                        "body-lg": ["18px", { lineHeight: "1.6", fontWeight: "500" }],
+                        "headline-md": ["24px", { lineHeight: "1.3", fontWeight: "800" }],
+                        "headline-lg-mobile": ["32px", { lineHeight: "1.2", fontWeight: "800" }],
+                        "headline-lg": ["40px", { lineHeight: "1.2", letterSpacing: "-0.02em", fontWeight: "800" }],
+                        "display-xl": ["64px", { lineHeight: "1.1", letterSpacing: "-0.04em", fontWeight: "900" }],
+                        "body-md": ["16px", { lineHeight: "1.5", fontWeight: "400" }]
+                    },
+                    backgroundImage: {
+                        'halftone': 'radial-gradient(circle, #e5e2e1 1px, transparent 1px)',
+                    },
+                    backgroundSize: {
+                        'halftone': '8px 8px',
+                    }
+                }
+            }
+        }
+    </script>
+<style>
+        .halftone-bg {
+            background-image: radial-gradient(circle, #dcd9d9 1px, transparent 1px);
+            background-size: 8px 8px;
+        }
+        .sticker-shadow {
+            box-shadow: 6px 6px 0px 0px rgba(28,27,27,1);
+        }
+        .sticker-shadow-hover:hover {
+            box-shadow: 8px 8px 0px 0px rgba(28,27,27,1);
+            transform: translate(-1px, -1px) rotate(1deg);
+        }
+        .sticker-shadow-active:active {
+            box-shadow: 0px 0px 0px 0px rgba(28,27,27,1);
+            transform: translate(6px, 6px);
+        }
+        
+        .input-jrpg:focus {
+            transform: skewX(-1deg);
+            border-color: #FF2E93 !important;
+            outline: none;
+        }
+
+        /* Hide scrollbar for cleaner JRPG look */
+        ::-webkit-scrollbar {
+            width: 8px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #f0edec;
+            border-left: 4px solid #1c1b1b;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #bc000a;
+            border: 2px solid #1c1b1b;
+        }
+    </style>
+</head>
+<body class="bg-surface text-on-surface font-body-md min-h-screen flex halftone-bg">
+<!-- SideNavBar (from JSON) -->
+<nav class="hidden md:flex flex-col h-screen sticky top-0 p-unit bg-surface-container border-r-4 border-on-background shadow-[6px_0px_0px_0px_rgba(28,27,27,1)] z-40 w-64 flex-shrink-0">
+<!-- Header -->
+<div class="mb-margin p-unit border-b-4 border-on-background pb-4 flex flex-col items-center">
+<div class="w-24 h-24 mb-4 border-4 border-on-background shadow-[4px_4px_0px_0px_rgba(28,27,27,1)] rounded-sm overflow-hidden bg-white">
+<img class="w-full h-full object-cover" data-alt="A stylized anime-inspired character portrait in a colorful, vibrant art style, featuring energetic lighting and a confident expression. The artwork uses a primary color palette of deep blacks, pristine whites, and bright red accents, fitting a Japanese RPG menu system. The image is rendered with bold outlines and a tactile, sticker-like quality." src="https://lh3.googleusercontent.com/aida-public/AB6AXuDnqIPk6HWcgnARwI754MxZGvyy6SetFHeS7jQHemq26zS9VskqEIFTZj532kSeKzM1dk1adfHSa5w9s2L9iAcHfrgJZiXKNoeh5Kd70-DrOUL6YePiFbQKY9jyGM9rYmIP_Zqwmzz6Pd4qadXKcaZvlRlZUzqL7rf6f0GDbZxUV92-an2be8d-ug5ZRh3VqoG-wb8oABbiwIK70eUw3Jg3exoEFIsuhMbJoImtLZifmBqk7wD49V00pWXH_SbusPoYZ1F8_EiOYuM"/>
+</div>
+<h1 class="font-headline-md text-headline-md font-black text-primary text-center">HERO LV.99</h1>
+<p class="font-label-mono text-label-mono text-secondary text-center mt-2">MASTER SCHOLAR</p>
+</div>
+<!-- Navigation Links -->
+<ul class="flex flex-col gap-4 flex-grow">
+<li>
+<a class="flex items-center gap-3 p-3 font-label-mono text-label-mono uppercase text-on-surface-variant hover:text-primary hover:skew-x-1 transition-all hover:bg-surface-container-highest" href="#">
+<span class="material-symbols-outlined">swords</span>
+                    QUESTS
+                </a>
+</li>
+<li>
+<a class="flex items-center gap-3 p-3 font-label-mono text-label-mono uppercase text-on-surface-variant hover:text-primary hover:skew-x-1 transition-all hover:bg-surface-container-highest" href="#">
+<span class="material-symbols-outlined">shield</span>
+                    EQUIPMENT
+                </a>
+</li>
+<li>
+<a class="flex items-center gap-3 p-3 font-label-mono text-label-mono uppercase text-on-surface-variant hover:text-primary hover:skew-x-1 transition-all hover:bg-surface-container-highest" href="#">
+<span class="material-symbols-outlined">auto_awesome</span>
+                    SKILLS
+                </a>
+</li>
+<li>
+<a class="flex items-center gap-3 p-3 font-label-mono text-label-mono uppercase bg-secondary text-on-secondary border-2 border-on-background shadow-[4px_4px_0px_0px_rgba(28,27,27,1)] -skew-x-2 active:shadow-none active:translate-x-1" href="#">
+<span class="material-symbols-outlined" style="font-variation-settings: 'FILL' 1;">settings</span>
+                    CONFIG
+                </a>
+</li>
+</ul>
+<!-- CTA -->
+<div class="mt-auto border-t-4 border-on-background pt-4">
+<button class="w-full py-3 font-label-mono text-label-mono uppercase text-primary border-4 border-on-background bg-surface sticker-shadow sticker-shadow-hover sticker-shadow-active transition-all">
+                LOG OUT
+            </button>
+</div>
+</nav>
+<!-- BottomNavBar (Mobile Only) -->
+<nav class="fixed bottom-0 left-0 w-full z-50 flex justify-around items-center px-4 pb-4 pt-2 md:hidden bg-surface border-t-4 border-on-background shadow-[0px_-4px_0px_0px_rgba(28,27,27,1)]">
+<a class="flex flex-col items-center justify-center text-on-surface-variant hover:rotate-2 transition-transform" href="#">
+<span class="material-symbols-outlined">home</span>
+<span class="font-label-mono text-label-mono mt-1 text-[10px]">HOME</span>
+</a>
+<a class="flex flex-col items-center justify-center text-on-surface-variant hover:rotate-2 transition-transform" href="#">
+<span class="material-symbols-outlined">map</span>
+<span class="font-label-mono text-label-mono mt-1 text-[10px]">MAP</span>
+</a>
+<a class="flex flex-col items-center justify-center text-on-surface-variant hover:rotate-2 transition-transform" href="#">
+<span class="material-symbols-outlined">history_edu</span>
+<span class="font-label-mono text-label-mono mt-1 text-[10px]">LOG</span>
+</a>
+<a class="flex flex-col items-center justify-center bg-tertiary text-on-tertiary border-2 border-on-background rounded-lg scale-110 -rotate-2 active:scale-95 transition-all p-2" href="#">
+<span class="material-symbols-outlined" style="font-variation-settings: 'FILL' 1;">menu</span>
+<span class="font-label-mono text-label-mono mt-1 text-[10px]">MENU</span>
+</a>
+</nav>
+<!-- Main Content Area -->
+<main class="flex-grow p-gutter md:p-margin overflow-y-auto pb-32 md:pb-margin relative">
+<!-- Page Header -->
+<header class="mb-margin flex justify-between items-end border-b-4 border-on-background pb-4 relative z-10">
+<h2 class="font-headline-lg text-headline-lg-mobile md:text-headline-lg font-black text-on-background -skew-x-2">SYSTEM CONFIG</h2>
+<div class="hidden md:flex gap-2">
+<span class="px-3 py-1 bg-tertiary text-on-tertiary font-label-mono text-label-mono border-2 border-on-background uppercase -skew-x-2 shadow-[2px_2px_0px_0px_rgba(28,27,27,1)]">V.2.4</span>
+</div>
+</header>
+<!-- Settings Grid -->
+<div class="grid grid-cols-1 lg:grid-cols-12 gap-gutter max-w-5xl mx-auto">
+<!-- In-page Navigation (Category Menu) -->
+<aside class="lg:col-span-3">
+<div class="bg-surface border-4 border-on-background sticker-shadow p-unit flex flex-row lg:flex-col gap-2 overflow-x-auto lg:overflow-visible sticky top-24">
+<button class="flex-shrink-0 px-4 py-3 bg-primary text-on-primary font-label-mono text-label-mono text-left border-2 border-on-background -skew-x-2 shadow-[2px_2px_0px_0px_rgba(28,27,27,1)] active:translate-x-1 active:translate-y-1 active:shadow-none transition-all flex items-center justify-between">
+<span>PROFILE</span>
+<div class="w-0 h-0 border-t-[6px] border-t-transparent border-l-[8px] border-l-on-primary border-b-[6px] border-b-transparent animate-pulse"></div>
+</button>
+<button class="flex-shrink-0 px-4 py-3 bg-surface text-on-surface font-label-mono text-label-mono text-left hover:bg-surface-container-highest transition-colors flex items-center gap-2">
+<span>APPEARANCE</span>
+</button>
+<button class="flex-shrink-0 px-4 py-3 bg-surface text-on-surface font-label-mono text-label-mono text-left hover:bg-surface-container-highest transition-colors flex items-center gap-2">
+<span>API CONFIG</span>
+</button>
+</div>
+</aside>
+<!-- Settings Content Forms -->
+<div class="lg:col-span-9 flex flex-col gap-margin">
+<!-- Section 1: User Profile -->
+<section class="bg-surface border-4 border-on-background p-gutter md:p-margin sticker-shadow relative">
+<div class="absolute -top-4 -left-4 bg-tertiary text-on-tertiary px-3 py-1 font-label-mono text-label-mono border-2 border-on-background -rotate-3 z-10 shadow-[2px_2px_0px_0px_rgba(28,27,27,1)]">01. PROFILE</div>
+<div class="flex flex-col md:flex-row gap-margin mt-4">
+<!-- Avatar Selection -->
+<div class="w-full md:w-1/3 flex flex-col items-center gap-4">
+<div class="w-32 h-32 border-4 border-on-background shadow-[6px_6px_0px_0px_rgba(28,27,27,1)] bg-white relative overflow-hidden group">
+<img class="w-full h-full object-cover" data-alt="A dynamic, high-contrast anime portrait of a student character looking determined, drawn with thick black outlines, bold colors, and an energetic comic-book shading style. The background is a stark white with a subtle halftone dot pattern. The colors pop vividly against the clean, light-mode design aesthetic." src="https://lh3.googleusercontent.com/aida-public/AB6AXuA5O2_Ntd9Be4IukxfzEISDgcGhvumOl6C0G59oCkMPQZ2f0meqKKb-Sug0HiTLkHB_1kMWqWZ894FmGoLkwHlcdWeoIzzcXHRdlxh39V_JOn3mb50DRf5wjT4K3AfO93Sk57AVmVhUePB6AJY9H5aHchzQni-eBAnWu-jA2l0u5BFTpmd7QVbhTW7ssvFqw-YUFEPJwBDG12vg6hbj5vCNgSQYbUwnziJEKsjxx_95UuvbZKgfdcLn3QMjFDCR-q3r_pKX8EvY1-U"/>
+<button class="absolute inset-0 bg-primary/80 text-on-primary font-label-mono text-label-mono flex flex-col items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
+<span class="material-symbols-outlined text-3xl mb-1">change_circle</span>
+                                    CHANGE
+                                </button>
+</div>
+<div class="flex flex-col w-full">
+<label class="font-label-mono text-label-mono mb-2 uppercase">Avatar ID</label>
+<input class="w-full bg-surface-container border-4 border-on-background px-4 py-3 font-body-lg text-body-lg text-on-surface input-jrpg transition-all" readonly="" type="text" value="AV-9924-X"/>
+</div>
+</div>
+<!-- Text Fields -->
+<div class="w-full md:w-2/3 flex flex-col gap-6">
+<div class="flex flex-col">
+<label class="font-label-mono text-label-mono mb-2 uppercase flex items-center gap-2" for="heroName">
+<span class="material-symbols-outlined text-[18px]">badge</span>
+                                    Hero Name
+                                </label>
+<input class="w-full bg-white border-4 border-on-background px-4 py-3 font-body-lg text-body-lg text-on-surface input-jrpg transition-all shadow-[4px_4px_0px_0px_rgba(28,27,27,1)]" id="heroName" type="text" value="Kaito Scholar"/>
+</div>
+<div class="flex flex-col">
+<label class="font-label-mono text-label-mono mb-2 uppercase flex items-center gap-2" for="bio">
+<span class="material-symbols-outlined text-[18px]">history_edu</span>
+                                    Class Title / Bio
+                                </label>
+<textarea class="w-full bg-white border-4 border-on-background px-4 py-3 font-body-md text-body-md text-on-surface input-jrpg transition-all shadow-[4px_4px_0px_0px_rgba(28,27,27,1)] resize-none" id="bio" rows="3">Seeking the ultimate truth through rigorous study and endless quests.</textarea>
+</div>
+</div>
+</div>
+</section>
+<!-- Section 2: Appearance -->
+<section class="bg-surface border-4 border-on-background p-gutter md:p-margin sticker-shadow relative">
+<div class="absolute -top-4 -left-4 bg-secondary text-on-secondary px-3 py-1 font-label-mono text-label-mono border-2 border-on-background -rotate-2 z-10 shadow-[2px_2px_0px_0px_rgba(28,27,27,1)]">02. VISUALS</div>
+<div class="mt-4">
+<label class="font-label-mono text-label-mono mb-4 block uppercase">System Theme</label>
+<div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+<!-- Light Mode Toggle (Active) -->
+<label class="cursor-pointer relative">
+<input checked="" class="peer sr-only" name="theme" type="radio" value="light"/>
+<div class="bg-white border-4 border-on-background p-4 flex items-center gap-4 sticker-shadow peer-checked:bg-primary-container peer-checked:text-on-primary-container peer-checked:shadow-[2px_2px_0px_0px_rgba(28,27,27,1)] peer-checked:translate-x-[4px] peer-checked:translate-y-[4px] transition-all">
+<div class="w-12 h-12 bg-surface-container rounded-full border-2 border-on-background flex items-center justify-center">
+<span class="material-symbols-outlined text-3xl" style="font-variation-settings: 'FILL' 1;">light_mode</span>
+</div>
+<div>
+<h4 class="font-headline-md text-headline-md text-lg">LIGHT MODE</h4>
+<p class="font-body-md text-sm opacity-80">Kinetic Ink Active</p>
+</div>
+</div>
+</label>
+<!-- Dark Mode Toggle -->
+<label class="cursor-pointer relative">
+<input class="peer sr-only" name="theme" type="radio" value="dark"/>
+<div class="bg-surface-container-high border-4 border-on-background p-4 flex items-center gap-4 shadow-[6px_6px_0px_0px_rgba(28,27,27,1)] peer-checked:bg-primary-container peer-checked:text-on-primary-container peer-checked:shadow-[2px_2px_0px_0px_rgba(28,27,27,1)] peer-checked:translate-x-[4px] peer-checked:translate-y-[4px] transition-all hover:bg-surface-container-highest">
+<div class="w-12 h-12 bg-inverse-surface text-inverse-on-surface rounded-full border-2 border-on-background flex items-center justify-center">
+<span class="material-symbols-outlined text-3xl">dark_mode</span>
+</div>
+<div>
+<h4 class="font-headline-md text-headline-md text-lg text-on-surface">DARK MODE</h4>
+<p class="font-body-md text-sm text-on-surface-variant">Midnight Quest</p>
+</div>
+</div>
+</label>
+</div>
+</div>
+</section>
+<!-- Section 3: API Config -->
+<section class="bg-surface border-4 border-on-background p-gutter md:p-margin sticker-shadow relative bg-[url('data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iMjAiIGhlaWdodD0iMjAiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyI+PGNpcmNsZSBjeD0iMiIgY3k9IjIiIHI9IjIiIGZpbGw9IiNlNWEyZTEiIGZpbGwtb3BhY2l0eT0iMC40Ii8+PC9zdmc+')]">
+<div class="absolute -top-4 -left-4 bg-[#FF2E93] text-white px-3 py-1 font-label-mono text-label-mono border-2 border-on-background rotate-1 z-10 shadow-[2px_2px_0px_0px_rgba(28,27,27,1)]">03. NETWORK</div>
+<div class="mt-4 flex flex-col gap-6">
+<div class="bg-error-container text-on-error-container p-4 border-4 border-on-background flex items-start gap-3 shadow-[4px_4px_0px_0px_rgba(28,27,27,1)] -skew-x-1">
+<span class="material-symbols-outlined mt-1">warning</span>
+<div>
+<h4 class="font-label-mono text-label-mono uppercase mb-1">High Level Magic Required</h4>
+<p class="font-body-md text-sm">Modifying API keys alters the core mana flow of the Mentor AI. Proceed with extreme caution.</p>
+</div>
+</div>
+<div class="flex flex-col">
+<label class="font-label-mono text-label-mono mb-2 uppercase flex items-center gap-2" for="apiKey">
+<span class="material-symbols-outlined text-[18px]">key</span>
+                                AI Mentor Key
+                            </label>
+<div class="relative">
+<input class="w-full bg-white border-4 border-on-background px-4 py-4 pr-12 font-label-mono text-label-mono text-on-surface input-jrpg transition-all shadow-[4px_4px_0px_0px_rgba(28,27,27,1)] tracking-widest" id="apiKey" type="password" value="sk-xxxxxxxxxxxxxxxxxxxxxxxx"/>
+<button class="absolute right-4 top-1/2 -translate-y-1/2 text-on-surface-variant hover:text-primary transition-colors">
+<span class="material-symbols-outlined">visibility_off</span>
+</button>
+</div>
+<p class="font-body-md text-sm text-on-surface-variant mt-2">Required for advanced dialogue generation and custom quest writing.</p>
+</div>
+</div>
+</section>
+<!-- Save Button Action Area -->
+<div class="mt-8 flex justify-end sticky bottom-8 z-30">
+<button class="bg-[#39FF14] text-on-background font-headline-md text-headline-md font-black uppercase px-8 py-4 border-4 border-on-background sticker-shadow sticker-shadow-hover sticker-shadow-active transition-all -skew-x-3 flex items-center gap-3">
+<span>SAVE CONFIG</span>
+<span class="material-symbols-outlined font-black text-[28px]">save</span>
+</button>
+</div>
+</div>
+</div>
+</main>
+<!-- Dialog Box overlay decoration (JRPG style) -->
+<div class="fixed bottom-0 right-0 p-8 pointer-events-none hidden lg:block z-50">
+<div class="bg-surface border-4 border-on-background p-4 shadow-[8px_8px_0px_0px_rgba(28,27,27,1)] max-w-xs relative pointer-events-auto">
+<p class="font-body-md text-on-surface leading-tight">"Be sure to save your changes before embarking on your next study session, Hero!"</p>
+<div class="absolute -top-6 -left-4 w-12 h-12 bg-white border-2 border-on-background rounded-full overflow-hidden">
+<img class="w-full h-full object-cover" data-alt="A small, stylized anime mascot character face, perhaps a cute floating robot or animal guide, drawn with thick black outlines and vibrant colors, fitting the JRPG menu aesthetic." src="https://lh3.googleusercontent.com/aida-public/AB6AXuBEEzhRs1vpH3HbNlOpRFZTZbC40frN-VnubfggHroulAX1caqxRb4R0PdSEybI69NYAjo6estXVnRTeLFnrbGzMtTfee1_Yv6_UqNlxOlF1eFffT49s4X40y0q5ErDcwQM0YtIc4qRGjpUJj67voHMd9ug3gGLzzi3GGinjuE9HSejndDL-vFRP1uvmbYvweou13QW8PR_cx6ctYSMblaoNK5IvYhj9VCyqrkH4rwlEEkNBksZRS5V8BBMutg2brEc82wf-FlUb0s"/>
+</div>
+<div class="w-0 h-0 border-t-[8px] border-t-transparent border-l-[12px] border-l-primary border-b-[8px] border-b-transparent absolute bottom-4 right-4 animate-bounce"></div>
+</div>
+</div>
+</body></html>

@@ -1,0 +1,257 @@
+<!DOCTYPE html>
+
+<html class="light" lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>Study Quest - Login</title>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Anybody:ital,wght@0,100..900;1,100..900&amp;family=JetBrains+Mono:ital,wght@0,100..800;1,100..800&amp;family=Work+Sans:ital,wght@0,100..900;1,100..900&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script id="tailwind-config">
+      tailwind.config = {
+        darkMode: "class",
+        theme: {
+          extend: {
+            "colors": {
+                    "primary-fixed": "#ffdad5",
+                    "on-surface-variant": "#5d3f3b",
+                    "tertiary-fixed-dim": "#efc100",
+                    "secondary-fixed": "#dae2ff",
+                    "on-primary": "#ffffff",
+                    "on-secondary-container": "#fefcff",
+                    "surface-container": "#f0edec",
+                    "primary-fixed-dim": "#ffb4aa",
+                    "on-error": "#ffffff",
+                    "primary": "#bc000a",
+                    "tertiary-container": "#cfa700",
+                    "inverse-surface": "#313030",
+                    "on-surface": "#1c1b1b",
+                    "outline-variant": "#e7bdb7",
+                    "background": "#fcf9f8",
+                    "surface-container-highest": "#e5e2e1",
+                    "surface-container-low": "#f6f3f2",
+                    "surface": "#fcf9f8",
+                    "secondary-fixed-dim": "#b1c5ff",
+                    "on-primary-fixed-variant": "#930005",
+                    "inverse-on-surface": "#f3f0ef",
+                    "surface-dim": "#dcd9d9",
+                    "on-tertiary-fixed": "#231a00",
+                    "on-tertiary-fixed-variant": "#574500",
+                    "surface-bright": "#fcf9f8",
+                    "error-container": "#ffdad6",
+                    "on-tertiary": "#ffffff",
+                    "on-primary-fixed": "#410001",
+                    "on-background": "#1c1b1b",
+                    "on-tertiary-container": "#4e3d00",
+                    "on-secondary-fixed": "#001847",
+                    "secondary": "#0054cb",
+                    "primary-container": "#e2241f",
+                    "error": "#ba1a1a",
+                    "inverse-primary": "#ffb4aa",
+                    "on-secondary": "#ffffff",
+                    "on-error-container": "#93000a",
+                    "surface-container-lowest": "#ffffff",
+                    "surface-variant": "#e5e2e1",
+                    "surface-container-high": "#ebe7e7",
+                    "outline": "#926f6a",
+                    "tertiary": "#735c00",
+                    "on-secondary-fixed-variant": "#0040a0",
+                    "secondary-container": "#2d6deb",
+                    "on-primary-container": "#fffbff",
+                    "surface-tint": "#c0000a",
+                    "tertiary-fixed": "#ffe086"
+            },
+            "borderRadius": {
+                    "DEFAULT": "0.25rem",
+                    "lg": "0.5rem",
+                    "xl": "0.75rem",
+                    "full": "9999px"
+            },
+            "spacing": {
+                    "unit": "4px",
+                    "margin": "32px",
+                    "gutter": "24px",
+                    "offset-shadow": "6px"
+            },
+            "fontFamily": {
+                    "display-xl": [
+                            "Anybody"
+                    ],
+                    "label-mono": [
+                            "JetBrains Mono"
+                    ],
+                    "headline-lg-mobile": [
+                            "Anybody"
+                    ],
+                    "body-lg": [
+                            "Work Sans"
+                    ],
+                    "headline-md": [
+                            "Anybody"
+                    ],
+                    "body-md": [
+                            "Work Sans"
+                    ],
+                    "headline-lg": [
+                            "Anybody"
+                    ]
+            },
+            "fontSize": {
+                    "display-xl": [
+                            "64px",
+                            {
+                                    "lineHeight": "1.1",
+                                    "letterSpacing": "-0.04em",
+                                    "fontWeight": "900"
+                            }
+                    ],
+                    "label-mono": [
+                            "14px",
+                            {
+                                    "lineHeight": "1.2",
+                                    "fontWeight": "700"
+                            }
+                    ],
+                    "headline-lg-mobile": [
+                            "32px",
+                            {
+                                    "lineHeight": "1.2",
+                                    "fontWeight": "800"
+                            }
+                    ],
+                    "body-lg": [
+                            "18px",
+                            {
+                                    "lineHeight": "1.6",
+                                    "fontWeight": "500"
+                            }
+                    ],
+                    "headline-md": [
+                            "24px",
+                            {
+                                    "lineHeight": "1.3",
+                                    "fontWeight": "800"
+                            }
+                    ],
+                    "body-md": [
+                            "16px",
+                            {
+                                    "lineHeight": "1.5",
+                                    "fontWeight": "400"
+                            }
+                    ],
+                    "headline-lg": [
+                            "40px",
+                            {
+                                    "lineHeight": "1.2",
+                                    "letterSpacing": "-0.02em",
+                                    "fontWeight": "800"
+                            }
+                    ]
+            }
+        },
+        },
+      }
+    </script>
+<style>
+        /* Halftone pattern background */
+        body {
+            background-color: #fcf9f8;
+            background-image: url('https://www.transparenttextures.com/patterns/halftone-dots.png');
+        }
+        
+        /* Custom Sticker Button interactions */
+        .sticker-btn {
+            transition: all 0.1s ease-in-out;
+        }
+        .sticker-btn:hover {
+            transform: rotate(-1deg) scale(1.02);
+            box-shadow: 8px 8px 0px 0px rgba(28,27,27,1);
+        }
+        .sticker-btn:active {
+            transform: translate(6px, 6px);
+            box-shadow: 0px 0px 0px 0px rgba(28,27,27,1) !important;
+        }
+
+        /* Custom Input interactions */
+        .jrpg-input {
+            transition: transform 0.2s ease, border-color 0.2s ease;
+        }
+        .jrpg-input:focus {
+            transform: skew(-1deg);
+            border-color: #FF2E93 !important; /* Combo color from guidelines */
+            outline: none;
+        }
+
+        /* JRPG Blinking indicator */
+        @keyframes blink {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0; }
+        }
+        .blinking-indicator {
+            animation: blink 1s step-end infinite;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex items-center justify-center p-4">
+<!-- Suppress Nav & Footer as this is a linear/transactional screen -->
+<main class="w-full max-w-md relative z-10">
+<!-- JRPG 'Save File' / Login Modal -->
+<div class="bg-surface border-4 border-on-surface shadow-[10px_10px_0px_0px_rgba(28,27,27,1)] p-gutter relative -rotate-1">
+<!-- Header Area -->
+<div class="border-b-4 border-on-surface pb-4 mb-6">
+<h1 class="font-display-xl text-display-xl text-primary italic uppercase drop-shadow-[2px_2px_0px_#1c1b1b] -skew-x-2">LOAD GAME</h1>
+<p class="font-label-mono text-label-mono text-on-surface-variant mt-2 uppercase">Authenticate to continue</p>
+</div>
+<!-- Form -->
+<form action="#" class="space-y-6" method="POST">
+<!-- Email Input -->
+<div>
+<label class="block font-label-mono text-label-mono text-on-surface mb-2 uppercase" for="email">Hero ID (Email)</label>
+<input class="jrpg-input w-full bg-background border-4 border-on-surface font-body-lg text-body-lg text-on-surface px-4 py-3 focus:ring-0" id="email" name="email" placeholder="player@studyquest.com" required="" type="email"/>
+</div>
+<!-- Password Input -->
+<div>
+<div class="flex justify-between items-center mb-2">
+<label class="block font-label-mono text-label-mono text-on-surface uppercase" for="password">Secret Code</label>
+<a class="font-label-mono text-label-mono text-primary hover:underline hover:italic" href="#">Forgot?</a>
+</div>
+<input class="jrpg-input w-full bg-background border-4 border-on-surface font-body-lg text-body-lg text-on-surface px-4 py-3 focus:ring-0" id="password" name="password" placeholder="••••••••" required="" type="password"/>
+</div>
+<!-- Action Buttons -->
+<div class="pt-4 flex flex-col gap-4">
+<!-- Primary Login Button (Sticker Style) -->
+<button class="sticker-btn w-full bg-primary border-4 border-on-surface shadow-[6px_6px_0px_0px_rgba(28,27,27,1)] py-4 flex items-center justify-center gap-2" type="submit">
+<span class="font-headline-md text-headline-md text-on-primary uppercase italic -skew-x-2">START QUEST</span>
+<span class="material-symbols-outlined text-on-primary" style="font-variation-settings: 'FILL' 1;">play_arrow</span>
+</button>
+<!-- Divider -->
+<div class="flex items-center gap-4 my-2">
+<div class="h-1 flex-1 bg-on-surface"></div>
+<span class="font-label-mono text-label-mono text-on-surface-variant uppercase">OR</span>
+<div class="h-1 flex-1 bg-on-surface"></div>
+</div>
+<!-- Secondary Google Login (Sticker Style) -->
+<button class="sticker-btn w-full bg-tertiary-fixed border-4 border-on-surface shadow-[6px_6px_0px_0px_rgba(28,27,27,1)] py-4 flex items-center justify-center gap-2" type="button">
+<span class="font-headline-md text-headline-md text-on-tertiary-fixed uppercase italic -skew-x-2">LOAD CLOUD SAVE</span>
+</button>
+</div>
+</form>
+<!-- Bottom Right Decorative / 'Next' Indicator -->
+<div class="absolute bottom-2 right-2">
+<span class="material-symbols-outlined text-primary blinking-indicator text-3xl">play_arrow</span>
+</div>
+<!-- Top Left Decorative Level Badge -->
+<div class="absolute -top-4 -left-4 bg-secondary border-4 border-on-surface p-2 shadow-[4px_4px_0px_0px_rgba(28,27,27,1)] rotate-3">
+<span class="font-label-mono text-label-mono text-on-secondary uppercase">LVL 1</span>
+</div>
+</div>
+<div class="text-center mt-8">
+<p class="font-body-md text-body-md text-on-surface">
+                New to the realm? 
+                <a class="font-bold text-primary hover:underline hover:italic" href="#">Create Character</a>
+</p>
+</div>
+</main>
+</body></html>
