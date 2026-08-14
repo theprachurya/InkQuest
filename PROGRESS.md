@@ -1,37 +1,20 @@
-# Project Progress
+# Project Progress (100% Local-First)
 
-This checklist reflects the implementation status as of the final pass audit.
+Study Quest is fully converted to a **100% Local-First Architecture** with zero cloud database or cloud storage dependencies.
 
-## Phase 0 — Scaffold & Foundations
-- [x] Next.js scaffold, comic design system, and style guide (`/style-guide`)
-- [x] Auth.js route with credentials registration, password hashing, and Google OAuth support
-- [x] MongoDB Atlas connection and schema validations (`/src/models`)
+## Architecture Status
+- [x] **Local Document Database**: Atomic, file-backed local JSON store (`data/studyquest_db.json`)
+- [x] **Local Vector Search**: Cosine similarity search over local chunk embeddings
+- [x] **Local File Storage**: Direct multipart upload to `data/uploads/`
+- [x] **Local Authentication**: NextAuth JWT session with local user credentials
+- [x] **Zero Cloud DB Requirements**: Removed MongoDB Atlas and Vercel Blob dependencies
 
-## Phase 1 — Merge Legacy Feature Parity
-- [x] Plan generation (`api/plan/generate`) and fallback repair (`api/plan/repair`)
-- [x] Pomodoro timer backend (`api/pomodoro`) with session logging
-- [x] Journaling system (`api/journal`) with mood ratings
-- [x] Streaks & consistency calculations (`api/streaks`) with 28-day activity heatmap
-
-## Phase 2 — RAG Core
-- [x] Client-direct-to-Vercel-Blob token provider (`api/ingest/start`)
-- [x] Extraction & chunking background pipeline (`api/ingest/status/[id]` and `api/ingest/continue`)
-- [x] MongoDB Atlas Vector Search retrieval and cited Grimoire Q&A chat (`api/qa`)
-
-## Phase 3 — Grounded Generation + Video Recs
-- [x] Grounded study plan generation with retrieved chunk context
-- [x] YouTube Data API v3 integration for video lore recommendations (`api/videos`)
-- [x] Web search augmentation toggle with Tavily API support
-
-## Phase 4 — Power-User Polish, Streaks, Focus Mode
-- [x] Pomodoro timer with presets (25m / 50m / 5m / 15m) and Web Speech API TTS voice alerts
-- [x] Fullscreen focus mode with custom comic exit modal
-- [x] CSV export of all user study data, sessions, and logs (`api/export`)
-- [x] Keyboard shortcuts cheat-sheet modal (`?` key shortcut)
-
-## Phase 5 — Mind Maps, Downloads, Refinement, Launch Polish
-- [x] Dynamic Gemini-generated markmap outlines per notebook (`api/notebooks/[id]/topics`)
-- [x] Real backend topic tag merging and splitting (`POST api/notebooks/[id]/topics`)
-- [x] Multi-view study schedule (List view, FullCalendar interactive calendar, Raw JSON view)
-- [x] Local YouTube downloader script in `scripts/local-downloader`
-- [x] Responsive layout with desktop sidebar and mobile navigation bar
+## Features Status
+- [x] **Plan Generation & Repair**: Gemini 2.5 Flash grounded with local chunks (`api/plan/generate`, `api/plan/repair`)
+- [x] **Grimoire Q&A**: Local RAG vector search with source citation tags & web search toggle (`api/qa`)
+- [x] **Mind Map (Markmap)**: Dynamic AI outline generation & live topic merge/split (`api/notebooks/[id]/topics`)
+- [x] **Pomodoro Boss Battles**: Presets, Web Speech API TTS alerts, ambient audio mixer (`api/pomodoro`)
+- [x] **Hero Stats & Streaks**: 28-day consistency heatmap & wellness score calculation (`api/streaks`)
+- [x] **Captain's Log**: Daily study diary & mood rating persistence (`api/journal`)
+- [x] **One-Click CSV Export**: Download all user data locally (`api/export`)
+- [x] **Power-User Shortcuts**: Quick cheat sheet modal (`?` key)

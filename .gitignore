@@ -8,6 +8,9 @@
 !.yarn/releases
 !.yarn/versions
 
+# local data storage & user uploads
+/data/
+
 # testing
 /coverage
 

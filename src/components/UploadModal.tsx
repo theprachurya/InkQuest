@@ -1,7 +1,6 @@
 "use client";
 
 import React, { useState, useRef } from "react";
-import { upload } from "@vercel/blob/client";
 
 interface UploadModalProps {
   isOpen: boolean;
@@ -40,44 +39,43 @@ export function UploadModal({ isOpen, onClose, notebookId }: UploadModalProps) {
     if (!file) return;
 
     setIsUploading(true);
-    setUploadStatus("Uploading your source file...");
+    setUploadStatus("Uploading file locally...");
 
     try {
-      const blob = await upload(`notebooks/${notebookId}/${file.name}`, file, {
-        access: "public",
-        handleUploadUrl: "/api/ingest/start",
-        clientPayload: JSON.stringify({ notebookId, sizeBytes: file.size }),
-        multipart: file.size > 4 * 1024 * 1024,
-        onUploadProgress: ({ percentage }) => setUploadStatus(`Uploading... ${Math.round(percentage)}%`),
+      const formData = new FormData();
+      formData.append("file", file);
+      formData.append("notebookId", notebookId);
+
+      const uploadRes = await fetch("/api/ingest/upload", {
+        method: "POST",
+        body: formData,
       });
 
-      setUploadStatus("Registering source file...");
-      let sourceFileId: string | null = null;
-      for (let attempt = 0; attempt < 15 && !sourceFileId; attempt += 1) {
-        await new Promise((resolve) => window.setTimeout(resolve, 1_000));
-        const registration = await fetch(`/api/ingest?url=${encodeURIComponent(blob.url)}`);
-        if (registration.ok) {
-          const data = (await registration.json()) as { sourceFileId: string };
-          sourceFileId = data.sourceFileId;
-        }
+      if (!uploadRes.ok) {
+        const err = await uploadRes.json();
+        throw new Error(err.error || "Failed to save file locally");
       }
-      if (!sourceFileId) throw new Error("Upload completed but Blob registration timed out. Please retry in a moment.");
 
-      setUploadStatus("Extracting and embedding knowledge...");
+      const uploadData = await uploadRes.json();
+      const sourceFileId = uploadData.sourceFileId;
+
+      setUploadStatus("Extracting text and generating embeddings...");
       const ingestion = await fetch("/api/ingest/continue", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ sourceFileId }),
       });
-      const result = (await ingestion.json()) as { chunks?: number; error?: string };
+
+      const result = await ingestion.json();
       if (!ingestion.ok) {
         throw new Error(result.error ?? "Ingestion failed.");
       }
+
       setUploadStatus(`POW! Absorbed ${result.chunks ?? 0} chunks of knowledge.`);
       setFile(null);
     } catch (error) {
       console.error(error);
-      setUploadStatus(error instanceof Error ? `Error: ${error.message}` : "A mystical error occurred during upload.");
+      setUploadStatus(error instanceof Error ? `Error: ${error.message}` : "An error occurred during upload.");
     } finally {
       setIsUploading(false);
     }
@@ -111,7 +109,7 @@ export function UploadModal({ isOpen, onClose, notebookId }: UploadModalProps) {
             className="hidden" 
             ref={fileInputRef} 
             onChange={handleFileChange}
-            accept=".pdf,.docx"
+            accept=".pdf,.docx,.txt"
           />
           <span className="material-symbols-outlined text-6xl text-primary mb-4 block" style={{ fontVariationSettings: "'FILL' 1" }}>
             upload_file
@@ -120,13 +118,13 @@ export function UploadModal({ isOpen, onClose, notebookId }: UploadModalProps) {
             {file ? file.name : "Drop Grimoire Here"}
           </p>
           <p className="font-label-mono text-label-mono text-on-surface-variant">
-            or click to browse (PDF or DOCX, up to 20 MB)
+            or click to browse (PDF, DOCX, or TXT — saved locally)
           </p>
         </div>
 
         {/* Status Area */}
         {uploadStatus && (
-          <div className="mb-6 bg-secondary-container text-on-secondary-container border-4 border-black-border p-3 font-label-mono text-sm uppercase">
+          <div className="mb-6 bg-secondary-container text-on-secondary-container border-4 border-black-border p-3 font-label-mono text-sm uppercase font-bold">
             {uploadStatus}
           </div>
         )}
@@ -138,7 +136,7 @@ export function UploadModal({ isOpen, onClose, notebookId }: UploadModalProps) {
           className="sticker-hover w-full bg-[#39FF14] text-on-background border-4 border-black-border brutal-shadow py-4 flex items-center justify-center gap-2 font-headline-md text-headline-md uppercase transition-all disabled:opacity-50 disabled:cursor-not-allowed -skew-x-2"
         >
           {isUploading ? (
-            <span className="animate-pulse">ABSORBING...</span>
+            <span className="animate-pulse">ABSORBING LOCALLY...</span>
           ) : (
             <>
               <span className="material-symbols-outlined" style={{ fontVariationSettings: "'FILL' 1" }}>bolt</span>

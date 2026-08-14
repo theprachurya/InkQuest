@@ -1,41 +1,24 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth/next";
 import { authOptions } from "@/lib/auth";
-import clientPromise from "@/lib/db";
-import { ObjectId } from "mongodb";
+import { localDB } from "@/lib/db";
 
-export async function GET(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+export async function GET(
+  req: NextRequest,
+  { params }: { params: Promise<{ id: string }> }
+) {
   const session = await getServerSession(authOptions);
-  if (!session || !session.user) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
-
-  const userId = (session.user as any).id || session.user.email;
-  const { id: fileId } = await params;
+  const userId = (session?.user as any)?.id || session?.user?.email || "local_player";
+  const { id } = await params;
 
   try {
-    const client = await clientPromise;
-    const db = client.db();
-
-    let query: any = { userId, _id: fileId };
-    try {
-      if (ObjectId.isValid(fileId)) {
-        query = { userId, $or: [{ _id: fileId }, { _id: new ObjectId(fileId) }] };
-      }
-    } catch (e) {}
-
-    const sourceFile = await db.collection("sourceFiles").findOne(query);
+    const sourceFile = await localDB.collection("sourceFiles").findOne({ _id: id });
 
     if (!sourceFile) {
       return NextResponse.json({ error: "File not found" }, { status: 404 });
     }
 
-    return NextResponse.json({
-      sourceFileId: sourceFile._id.toString(),
-      status: sourceFile.extractionStatus,
-      error: sourceFile.extractionError ?? null,
-      progress: sourceFile.progress ?? null,
-    });
+    return NextResponse.json({ status: sourceFile.extractionStatus, file: sourceFile });
   } catch (error: any) {
     console.error("Ingest Status GET Error:", error);
     return NextResponse.json({ error: error.message }, { status: 500 });

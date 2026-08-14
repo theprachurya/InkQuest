@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth/next";
 import { authOptions } from "@/lib/auth";
 import clientPromise from "@/lib/db";
-import { ObjectId } from "mongodb";
+import { ObjectId } from "@/lib/db";
 import { generateContent } from "@/lib/gemini";
 import { getVectorStore } from "@/lib/vectorstore";
 
