@@ -19,10 +19,12 @@
 /build
 /dist
 
-# misc
+# misc & design scratch
 .DS_Store
 *.pem
 Thumbs.db
+/*.html
+fetch_htmls.py
 
 # debug
 npm-debug.log*
