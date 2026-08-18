@@ -29,7 +29,7 @@ export function KeyboardShortcuts() {
   const shortcuts = [
     { key: "?", description: "Toggle this cheat sheet" },
     { key: "Esc", description: "Close modals / Exit Focus Mode" },
-    { key: "Cmd + Enter", description: "Send Grimoire Chat Message" },
+    { key: "Cmd + Enter", description: "Send Chat Message" },
     { key: "Cmd + K", description: "Search Notebooks" },
     { key: "Space", description: "Toggle Pomodoro Timer" },
   ];
@@ -45,7 +45,7 @@ export function KeyboardShortcuts() {
         </button>
         
         <h2 className="font-display-xl text-3xl mb-6 uppercase -skew-x-2 text-primary border-b-4 border-black-border pb-2">
-          Power User Lore
+          Power User Guide
         </h2>
         
         <div className="flex flex-col gap-4">

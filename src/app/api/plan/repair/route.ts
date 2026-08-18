@@ -1,8 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth/next";
 import { authOptions } from "@/lib/auth";
-import clientPromise from "@/lib/db";
-import { ObjectId } from "@/lib/db";
+import clientPromise, { ObjectId } from "@/lib/db";
+import { generateContent } from "@/lib/gemini";
 
 function extractJsonFromText(text: string) {
   if (!text) return null;
@@ -16,59 +16,6 @@ function extractJsonFromText(text: string) {
     } catch (e) {}
   }
   return null;
-}
-
-function generateFallbackSchedule(
-  startDate: string,
-  endDate: string,
-  subjects: string[],
-  hoursPerDay: number,
-  offDays: string[]
-) {
-  let start = new Date(startDate);
-  let end = new Date(endDate);
-  if (isNaN(start.getTime())) start = new Date();
-  if (isNaN(end.getTime())) {
-    end = new Date(start);
-    end.setDate(end.getDate() + 6);
-  }
-  if (end < start) end = new Date(start);
-
-  const schedule: Record<string, any[]> = {};
-  let dayIndex = 0;
-  const date = new Date(start);
-
-  const daysOfWeek = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-
-  while (date <= end) {
-    const weekday = daysOfWeek[date.getDay()];
-    // YYYY-MM-DD
-    const dateKey = date.toISOString().split("T")[0];
-    const blocks: any[] = [];
-
-    if (!offDays.includes(weekday) && !offDays.includes(weekday.toLowerCase())) {
-      let remaining = hoursPerDay;
-      let startHour = 9;
-      let subjectIdx = dayIndex % Math.max(1, subjects.length);
-      while (remaining > 0) {
-        const duration = Math.min(2.0, remaining);
-        const endHour = startHour + Math.floor(duration);
-        blocks.push({
-          start_time: `${startHour.toString().padStart(2, "0")}:00`,
-          end_time: `${endHour.toString().padStart(2, "0")}:00`,
-          subject: subjects.length ? subjects[subjectIdx] : "General",
-          task: `Deep dive Day ${dayIndex + 1}`,
-        });
-        remaining -= duration;
-        startHour = endHour + 1;
-        subjectIdx = (subjectIdx + 1) % Math.max(1, subjects.length);
-      }
-    }
-    schedule[dateKey] = blocks;
-    date.setDate(date.getDate() + 1);
-    dayIndex += 1;
-  }
-  return schedule;
 }
 
 export async function POST(req: NextRequest) {
@@ -100,44 +47,66 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Notebook not found" }, { status: 404 });
     }
 
-    let currentSchedule = notebook.generatedSchedule;
-    if (typeof currentSchedule === "string") {
-      let repaired = extractJsonFromText(currentSchedule);
-      if (!repaired) {
-        repaired = generateFallbackSchedule(
-          notebook.startDate,
-          notebook.endDate,
-          notebook.subjects || [],
-          notebook.hoursPerDay || 2,
-          notebook.offDays || []
-        );
+    const systemInstruction = `You are an expert study planner. Generate a comprehensive study guide and daily schedule based on the user's subjects and difficulty settings.
+Allocate more time and focus to 'hard' subjects, moderate to 'medium', and less to 'easy'.
+Respond ONLY with a valid JSON object matching this structure:
+{
+  "learning_guide": "A comprehensive paragraph summarizing the approach and key topics.",
+  "resources": "A list of recommended study resources or general topics",
+  "schedule": {
+    "YYYY-MM-DD": [
+      {
+        "start_time": "HH:MM",
+        "end_time": "HH:MM",
+        "subject": "String",
+        "task": "String (Specific study task/topic)"
       }
-      
+    ]
+  }
+}`;
+
+    const originalInputs = `Title: ${notebook.title}
+Subjects: ${(notebook.subjects || []).join(", ")}
+Start Date: ${notebook.startDate}
+End Date: ${notebook.endDate}
+Hours per Day: ${notebook.hoursPerDay || 2}
+Off Days: ${(notebook.offDays || []).join(", ") || "None"}
+Difficulty Settings: ${JSON.stringify(notebook.difficulty || {})}
+Goal: ${notebook.learningGoal || "General study"}`;
+
+    let prompt = "";
+    if (typeof notebook.generatedSchedule === "string") {
+       prompt = `The following study plan generation resulted in malformed JSON. Please fix it and return a valid JSON object.
+Original Inputs:
+${originalInputs}
+
+Malformed JSON:
+${notebook.generatedSchedule}`;
+    } else {
+       prompt = `Please generate or regenerate the study plan for the following inputs:
+${originalInputs}`;
+    }
+
+    const rawResponse = await generateContent(prompt, systemInstruction);
+    const parsedData = extractJsonFromText(rawResponse);
+    
+    if (parsedData) {
       await db.collection("notebooks").updateOne(
         { _id: notebook._id },
-        { $set: { generatedSchedule: repaired } }
+        { 
+          $set: { 
+            generatedGuide: parsedData.learning_guide || notebook.generatedGuide,
+            generatedSchedule: parsedData.schedule,
+            resources: parsedData.resources || notebook.resources
+          } 
+        }
       );
       
-      return NextResponse.json({ ok: true, schedule: repaired });
+      return NextResponse.json({ ok: true, schedule: parsedData.schedule, guide: parsedData.learning_guide });
     } else {
-      // It's already an object, but maybe it needs fallback generation if it's completely empty?
-      if (!currentSchedule || Object.keys(currentSchedule).length === 0) {
-        const repaired = generateFallbackSchedule(
-          notebook.startDate,
-          notebook.endDate,
-          notebook.subjects || [],
-          notebook.hoursPerDay || 2,
-          notebook.offDays || []
-        );
-        await db.collection("notebooks").updateOne(
-          { _id: notebook._id },
-          { $set: { generatedSchedule: repaired } }
-        );
-        return NextResponse.json({ ok: true, schedule: repaired });
-      }
-      
-      return NextResponse.json({ ok: true, message: "Schedule is already a valid object", schedule: currentSchedule });
+      return NextResponse.json({ ok: false, error: "Failed to repair JSON with AI. Please try again." }, { status: 500 });
     }
+
   } catch (err: any) {
     console.error("Repair plan error:", err);
     return NextResponse.json({ error: "Failed to repair plan" }, { status: 500 });

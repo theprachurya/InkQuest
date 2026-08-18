@@ -1,8 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth/next";
 import { authOptions } from "@/lib/auth";
-import clientPromise from "@/lib/db";
-import { getVectorStore } from "@/lib/vectorstore";
+import clientPromise, { ObjectId } from "@/lib/db";
 import { generateContent } from "@/lib/gemini";
 
 export async function POST(req: NextRequest) {
@@ -32,29 +31,29 @@ export async function POST(req: NextRequest) {
       createdAt: new Date(),
     });
 
-    // RAG Retrieval from chunks collection
-    let contextStr = "";
-    let citedChunkIds: string[] = [];
-
+    // Fetch notebook plan details for context
+    let planContext = "";
     try {
-      const vectorStore = await getVectorStore();
-      const results = await vectorStore.similaritySearch(message, 5, {
-        preFilter: { notebookId: { $eq: notebookId } },
-      });
-
-      if (results.length > 0) {
-        contextStr = results
-          .map((r) => `[${r.metadata.locationLabel || "Section"}]: ${r.pageContent}`)
-          .join("\n\n");
-        citedChunkIds = results
-          .map((r) => r.metadata.locationLabel || r.metadata._id?.toString() || "")
-          .filter(Boolean);
+      let query: any = { _id: notebookId };
+      if (ObjectId.isValid(notebookId)) {
+        query = { $or: [{ _id: notebookId }, { _id: new ObjectId(notebookId) }] };
+      }
+      const notebook = await db.collection("notebooks").findOne(query);
+      if (notebook) {
+        planContext = `Study Plan Title: ${notebook.title}\n` +
+          `Subjects: ${Array.isArray(notebook.subjects) ? notebook.subjects.join(", ") : notebook.subjects}\n` +
+          `Difficulty: ${JSON.stringify(notebook.difficulty || {})}\n` +
+          `Learning Goal: ${notebook.learningGoal || "Not specified"}\n` +
+          `Learning Guide / Outline: ${notebook.generatedGuide || ""}`;
       }
     } catch (e) {
-      console.error("Vector search error in QA:", e);
+      console.error("Error fetching notebook context:", e);
     }
 
-    // Optional Web Search (Phase 3)
+    let webContext = "";
+    let citations: string[] = [];
+
+    // Optional Web Search
     if (useWebSearch && process.env.TAVILY_API_KEY) {
       try {
         const tavilyRes = await fetch("https://api.tavily.com/search", {
@@ -70,12 +69,12 @@ export async function POST(req: NextRequest) {
         });
         if (tavilyRes.ok) {
           const tavilyData = await tavilyRes.json();
-          const webContext = tavilyData.results
+          const results = tavilyData.results
             .map((r: any) => `[Web: ${r.title}]: ${r.content}`)
             .join("\n\n");
-          if (webContext) {
-            contextStr += (contextStr ? "\n\n" : "") + "Web Search Context:\n" + webContext;
-            citedChunkIds.push("Web Search");
+          if (results) {
+            webContext = "Web Search Context:\n" + results;
+            citations.push("Web Search");
           }
         }
       } catch (e) {
@@ -83,12 +82,14 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    const systemInstruction = `You are an expert AI Study Mentor. Answer the student's question accurately based primarily on the provided Notebook Grimoire Context and Web Search Context if available.
-If the context does not contain the answer, say so honestly, but offer helpful general guidance.
-Cite specific sources using the [location] or [Web: ...] tags when referencing facts from the context.
+    const systemInstruction = `You are an expert AI Study Mentor and academic tutor. 
+Help the student learn, understand concepts, solve problems, and optimize their study workflow.
+Be clear, pedagogical, encouraging, and provide step-by-step explanations when suitable.
 
-Context:
-${contextStr || "No uploaded materials found for this notebook yet."}`;
+Student's Current Study Plan Information:
+${planContext || "General Study Session"}
+
+${webContext}`;
 
     const replyText = await generateContent(message, systemInstruction);
 
@@ -98,14 +99,14 @@ ${contextStr || "No uploaded materials found for this notebook yet."}`;
       userId,
       role: "assistant",
       content: replyText,
-      citedChunkIds,
+      citedChunkIds: citations,
       createdAt: new Date(),
     });
 
     return NextResponse.json({
       reply: replyText,
       answer: replyText,
-      citations: Array.from(new Set(citedChunkIds)),
+      citations: Array.from(new Set(citations)),
     });
   } catch (error: any) {
     console.error("QA POST Error:", error);

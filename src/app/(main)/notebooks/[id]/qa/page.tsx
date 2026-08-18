@@ -71,7 +71,7 @@ export default function QaPage() {
       const errorMessage: Message = {
         id: (Date.now() + 1).toString(),
         role: "assistant",
-        content: "Oops! My magic fizzled. Please verify your connection or API key and try again.",
+        content: "Oops! An error occurred while generating a response. Please verify your connection or API key and try again.",
       };
       setMessages((prev) => [...prev, errorMessage]);
     } finally {
@@ -87,10 +87,10 @@ export default function QaPage() {
             forum
           </span>
           <h2 className="font-headline-lg text-headline-lg text-on-surface-variant opacity-50 uppercase">
-            Grimoire Empty
+            AI Study Mentor
           </h2>
           <p className="font-body-lg text-on-surface-variant opacity-70 mt-2 max-w-md">
-            Summon knowledge by uploading your study materials (PDF/DOCX) using the "Add Knowledge" button above, or ask a question directly!
+            Ask any question about your subjects, topics, problem sets, or study schedule!
           </p>
         </div>
       ) : (
@@ -116,7 +116,7 @@ export default function QaPage() {
                 {msg.citations && msg.citations.length > 0 && (
                   <div className="mt-2 flex flex-wrap gap-2 px-2">
                     <span className="font-label-mono text-xs uppercase font-bold text-on-surface-variant self-center">
-                      Citations:
+                      Sources:
                     </span>
                     {msg.citations.map((cite, idx) => (
                       <span
@@ -135,7 +135,7 @@ export default function QaPage() {
             <div className="flex justify-start">
               <SpeechBubble tailPosition="bottom-left" color="var(--paper)">
                 <div className="font-label-mono font-bold animate-pulse text-pow">
-                  INKING RESPONSE...
+                  GENERATING RESPONSE...
                 </div>
               </SpeechBubble>
             </div>
@@ -168,7 +168,7 @@ export default function QaPage() {
             type="text"
             value={inputValue}
             onChange={(e) => setInputValue(e.target.value)}
-            placeholder="Ask your grimoire a question about your study material..."
+            placeholder="Ask your AI mentor a question about your study plan or subjects..."
             disabled={isGenerating}
             className="flex-1 border-4 border-black-border p-3 font-body-md text-lg outline-none focus:ring-4 ring-pow disabled:opacity-50"
           />

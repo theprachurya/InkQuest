@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { HalftoneBackground } from "@/components/comic/HalftoneBackground";
+
 import { Panel } from "@/components/comic/Panel";
 import { SpeechBubble } from "@/components/comic/SpeechBubble";
 import { StickerButton } from "@/components/comic/StickerButton";
@@ -55,12 +55,12 @@ export default function JournalPage() {
 
   return (
     <div className="min-h-screen p-8 relative">
-      <HalftoneBackground className="opacity-20" />
+
       
       <div className="max-w-4xl mx-auto relative z-10">
         <header className="mb-12 text-center">
-          <SpeechBubble tailPosition="bottom-left" color="var(--combo)">
-            <h1 className="text-4xl font-black uppercase tracking-tight">Captain's Log</h1>
+          <SpeechBubble tailPosition="bottom-left" color="var(--secondary)">
+            <h1 className="text-4xl font-black uppercase tracking-tight">Study Log</h1>
           </SpeechBubble>
         </header>
 
@@ -74,7 +74,7 @@ export default function JournalPage() {
                     key={rating}
                     type="button"
                     onClick={() => setMoodRating(rating)}
-                    className={`w-12 h-12 flex items-center justify-center font-black text-2xl border-4 border-[var(--ink)] transition-transform ${moodRating === rating ? 'bg-[var(--bam)] text-white scale-110 shadow-[4px_4px_0px_0px_var(--ink)]' : 'bg-white hover:bg-gray-100'}`}
+                    className={`w-12 h-12 flex items-center justify-center font-black text-2xl border-4 border-[var(--ink)] transition-transform ${moodRating === rating ? 'bg-primary text-white scale-110 shadow-[4px_4px_0px_0px_var(--ink)]' : 'bg-white hover:bg-gray-100'}`}
                   >
                     {rating}
                   </button>
@@ -95,15 +95,15 @@ export default function JournalPage() {
             </div>
 
             <div className="flex justify-end">
-              <StickerButton type="submit" color="var(--streak)" disabled={loading}>
-                {loading ? "Saving..." : "Save Entry"}
+              <StickerButton type="submit" color="var(--primary)" disabled={loading}>
+                <span className="text-white">{loading ? "Saving..." : "Save Entry"}</span>
               </StickerButton>
             </div>
           </form>
         </Panel>
 
         <div className="space-y-6">
-          <h2 className="text-3xl font-black uppercase inline-block bg-[var(--pow)] text-white px-4 py-2 border-4 border-[var(--ink)] shadow-[4px_4px_0px_0px_var(--ink)] mb-4 -rotate-2">
+          <h2 className="text-3xl font-black uppercase inline-block bg-primary text-white px-4 py-2 border-4 border-[var(--ink)] shadow-[4px_4px_0px_0px_var(--ink)] mb-4 -rotate-2">
             Past Entries
           </h2>
           {entries.length === 0 ? (
@@ -111,7 +111,7 @@ export default function JournalPage() {
           ) : (
             entries.map((entry) => (
               <Panel key={entry._id} color="white" className="relative">
-                <div className="absolute -top-4 -right-4 w-12 h-12 bg-[var(--combo)] border-4 border-[var(--ink)] rounded-full flex items-center justify-center font-black text-white text-xl shadow-[4px_4px_0px_0px_var(--ink)] transform rotate-12">
+                <div className="absolute -top-4 -right-4 w-12 h-12 bg-secondary border-4 border-[var(--ink)] rounded-full flex items-center justify-center font-black text-white text-xl shadow-[4px_4px_0px_0px_var(--ink)] transform rotate-12">
                   {entry.moodRating}
                 </div>
                 <div className="font-bold text-gray-500 mb-2">

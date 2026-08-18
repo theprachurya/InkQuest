@@ -1,14 +1,14 @@
 @import "tailwindcss";
 
 @theme {
-  --color-paper: var(--paper);
-  --color-ink: var(--ink);
-  --color-pow: var(--pow);
-  --color-zap: var(--zap);
-  --color-bam: var(--bam);
-  --color-combo: var(--combo);
-  --color-streak: var(--streak);
-  --color-black-border: var(--ink);
+  --color-paper: var(--background);
+  --color-ink: var(--foreground);
+  --color-pow: var(--primary);
+  --color-zap: var(--accent);
+  --color-bam: var(--primary);
+  --color-combo: var(--accent);
+  --color-streak: var(--success);
+  --color-black-border: var(--border);
 
   --color-outline: #926f6a;
   --color-primary-fixed: #ffdad5;
@@ -71,37 +71,46 @@
 }
 
 :root {
-  --paper: #F5F1E6;
-  --ink: #141414;
-  --pow: #FF3B30;
-  --zap: #FFCE00;
-  --bam: #2F6FED;
-  --combo: #FF2E93;
-  --streak: #39FF14;
+  --background: #FFFFFF;
+  --foreground: #111827;
+  --primary: #2563EB;
+  --accent: #8B5CF6;
+  --success: #10B981;
+  --border: #E5E7EB;
+  --muted: #F3F4F6;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --paper: #141414;
-    --ink: #F5F1E6;
+    --background: #111827;
+    --foreground: #F9FAFB;
+    --primary: #3B82F6;
+    --accent: #A78BFA;
+    --border: #374151;
+    --muted: #1F2937;
   }
 }
 
 .brutal-shadow {
-    box-shadow: 6px 6px 0px 0px rgba(20,20,20,1);
+    box-shadow: 0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1);
+    border: 1px solid var(--border);
+    border-radius: 0.5rem;
 }
 .brutal-shadow:active {
-    box-shadow: 0px 0px 0px 0px rgba(20,20,20,1);
-    transform: translate(6px, 6px);
+    box-shadow: 0 1px 2px 0 rgb(0 0 0 / 0.05);
+    transform: translateY(1px);
 }
 .brutal-shadow-card {
-    box-shadow: 6px 6px 0px 0px rgba(20,20,20,1);
+    box-shadow: 0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1);
+    border: 1px solid var(--border);
+    border-radius: 0.75rem;
+    background-color: var(--background);
 }
 .sticker-hover:hover {
-    transform: rotate(-1deg) scale(1.02);
-    box-shadow: 8px 8px 0px 0px rgba(20,20,20,1);
+    transform: translateY(-2px);
+    box-shadow: 0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1);
 }
 .halftone-progress {
-    background-image: radial-gradient(#2d6deb 1.5px, transparent 1.5px);
-    background-size: 4px 4px;
+    background-color: var(--primary);
+    background-image: none;
 }

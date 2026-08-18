@@ -10,12 +10,12 @@ export const ai = new GoogleGenAI({
 });
 
 /**
- * Generate text using the Gemini 2.5 Flash model.
+ * Generate text using the Gemini 3 Flash model.
  */
 export async function generateContent(prompt: string, systemInstruction?: string) {
   try {
     const response = await ai.models.generateContent({
-      model: "gemini-2.5-flash",
+      model: "gemini-3.5-flash",
       contents: prompt,
       config: {
         systemInstruction: systemInstruction,
@@ -26,26 +26,5 @@ export async function generateContent(prompt: string, systemInstruction?: string
   } catch (error) {
     console.error("Gemini API Error:", error);
     throw new Error("Failed to generate content with Gemini.");
-  }
-}
-
-/**
- * Generate embeddings using the text-embedding-004 model.
- */
-export async function generateEmbeddings(texts: string[]) {
-  try {
-    const response = await ai.models.embedContent({
-      model: "text-embedding-004",
-      contents: texts,
-    });
-    
-    // Check if the response contains embeddings (handling single vs array of inputs)
-    if (response.embeddings) {
-        return response.embeddings.map((e: any) => e.values);
-    }
-    throw new Error("No embeddings returned.");
-  } catch (error) {
-    console.error("Gemini Embedding Error:", error);
-    throw new Error("Failed to generate embeddings with Gemini.");
   }
 }

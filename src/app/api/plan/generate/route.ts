@@ -1,10 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth/next";
 import { authOptions } from "@/lib/auth";
-import clientPromise from "@/lib/db";
-import { ObjectId } from "@/lib/db";
+import clientPromise, { ObjectId } from "@/lib/db";
 import { generateContent } from "@/lib/gemini";
-import { getVectorStore } from "@/lib/vectorstore";
 
 // Helper to extract JSON from text
 function extractJsonFromText(text: string) {
@@ -50,52 +48,33 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Notebook not found" }, { status: 404 });
     }
 
-    let contextStr = "";
-    try {
-      const vectorStore = await getVectorStore();
-      const subjectsStr = (notebook.subjects || []).join(", ");
-      
-      if (subjectsStr) {
-        // Retrieve chunks relevant to the subjects
-        const results = await vectorStore.similaritySearch(subjectsStr, 10, {
-          preFilter: { notebookId: { $eq: notebookId } }
-        });
-        
-        if (results.length > 0) {
-           contextStr = "\\nRelevant Course Material Context:\\n" + results.map(r => `[${r.metadata.locationLabel || 'Unknown'}]: ${r.pageContent}`).join("\\n\\n");
-        }
-      }
-    } catch(e) {
-      console.error("Grounded generation vector search error:", e);
-    }
-
-    const systemInstruction = `You are an expert study planner. Generate a grounded study guide and schedule based on the user's subjects AND the provided Course Material Context.
-Your plan MUST reflect the provided context closely, citing concepts and chapters found in the material.
+    const systemInstruction = `You are an expert study planner. Generate a comprehensive study guide and daily schedule based on the user's subjects and difficulty settings.
+Allocate more time and focus to 'hard' subjects, moderate to 'medium', and less to 'easy'.
 Respond ONLY with a valid JSON object matching this structure:
 {
-  "learning_guide": "A comprehensive paragraph summarizing the approach and referencing course materials.",
-  "resources": "A list of recommended study resources or general topics based on context",
+  "learning_guide": "A comprehensive paragraph summarizing the approach and key topics.",
+  "resources": "A list of recommended study resources or general topics",
   "schedule": {
     "YYYY-MM-DD": [
       {
         "start_time": "HH:MM",
         "end_time": "HH:MM",
         "subject": "String",
-        "task": "String (Be specific using course context)"
+        "task": "String (Specific study task/topic)"
       }
     ]
   }
 }`;
 
     const prompt = `Create a study plan for the following:
+Title: ${notebook.title}
 Subjects: ${(notebook.subjects || []).join(", ")}
 Start Date: ${notebook.startDate}
 End Date: ${notebook.endDate}
 Hours per Day: ${notebook.hoursPerDay || 2}
 Off Days: ${(notebook.offDays || []).join(", ") || "None"}
 Difficulty Settings: ${JSON.stringify(notebook.difficulty || {})}
-Goal: ${notebook.learningGoal || "General study"}
-${contextStr}`;
+Goal: ${notebook.learningGoal || "General study"}`;
 
     const rawResponse = await generateContent(prompt, systemInstruction);
     
@@ -117,7 +96,6 @@ ${contextStr}`;
       
       return NextResponse.json({ ok: true, schedule: parsedData.schedule, guide: parsedData.learning_guide });
     } else {
-      // Failed to parse, store raw response to repair later
       await db.collection("notebooks").updateOne(
         { _id: notebook._id },
         { $set: { generatedSchedule: rawResponse } }

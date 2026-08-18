@@ -2,10 +2,10 @@ import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth/next";
 import { authOptions } from "@/lib/auth";
 import clientPromise from "@/lib/db";
-import { GoogleGenAI } from "@google/genai";
+import { ai } from "@/lib/gemini";
 import { z } from "zod";
 
-const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY || "" });
+export const dynamic = "force-dynamic";
 
 const CreateNotebookSchema = z.object({
   title: z.string().min(1, "Title is required"),
@@ -17,9 +17,7 @@ const CreateNotebookSchema = z.object({
   offDays: z.array(z.string()).default([]),
   classSchedule: z.string().optional(),
   learningGoal: z.string().optional(),
-  difficultyFeedback: z.string().optional(),
   subjectDifficulties: z.record(z.string(), z.string()).optional(),
-  marksSummary: z.string().optional(),
 });
 
 function extractJsonFromText(text: string) {
@@ -42,7 +40,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  const userId = (session.user as any).id || session.user.email; // Use ID from session if available
+  const userId = (session.user as any).id || session.user.email;
 
   try {
     const body = await req.json();
@@ -53,11 +51,6 @@ export async function POST(req: NextRequest) {
       .map((s) => s.trim())
       .filter((s) => s);
 
-    const prompt = {
-      ...data,
-      subjectsList,
-    };
-
     let guideText = "";
     let resourcesText = "";
     let scheduleObj = null;
@@ -66,24 +59,22 @@ export async function POST(req: NextRequest) {
       const systemMsg =
         "You are an expert study-planning assistant. Respond with STRICT JSON only. Keys: " +
         "learning_guide (string), resources (string), schedule (object mapping YYYY-MM-DD -> array of blocks {start_time:'HH:MM', end_time:'HH:MM', subject, task}). " +
-        "Vary the task topics day-to-day. Prioritize weaker subjects if marks are provided. " +
-        "If 'subject_difficulties' is provided, allocate more time to 'hard', moderate to 'medium', and less to 'easy' subjects proportionally across the schedule.";
+        "Vary the task topics day-to-day. You will receive subjects with their difficulty (easy, medium, hard). " +
+        "Allocate more time and focus to 'hard' subjects, moderate to 'medium', and less to 'easy'.";
+      
       const userMsg =
-        `Title: ${prompt.title}\n` +
-        `Dates: ${prompt.startDate} to ${prompt.endDate}\n` +
-        `Subjects: ${prompt.subjectsList.join(", ")}\n` +
-        `Hours/day: ${prompt.hoursPerDay}\n` +
-        `Off-days: ${prompt.offDays.join(", ")}\n` +
-        `Class schedule: ${prompt.classSchedule || "None"}\n` +
-        `Learning goal: ${prompt.learningGoal || ""}\n` +
-        `Difficulty feedback: ${prompt.difficultyFeedback || ""}\n` +
-        `Marks summary: ${prompt.marksSummary || "None"}\n\n` +
-        `Subject difficulties: ${JSON.stringify(prompt.subjectDifficulties || {})}\n\n` +
+        `Title: ${data.title}\n` +
+        `Dates: ${data.startDate} to ${data.endDate}\n` +
+        `Subjects: ${subjectsList.join(", ")}\n` +
+        `Subject Difficulties: ${JSON.stringify(data.subjectDifficulties || {})}\n` +
+        `Hours/day: ${data.hoursPerDay}\n` +
+        `Off-days: ${data.offDays.join(", ")}\n` +
+        `Learning goal: ${data.learningGoal || ""}\n\n` +
         "Output strictly the JSON object with the three keys described.";
 
       try {
         const response = await ai.models.generateContent({
-          model: "gemini-2.5-flash",
+          model: "gemini-3-flash",
           contents: userMsg,
           config: { systemInstruction: systemMsg, responseMimeType: "application/json" },
         });
@@ -101,14 +92,13 @@ export async function POST(req: NextRequest) {
     }
 
     if (!scheduleObj) {
-      // Very basic fallback if JSON extraction fails or API key is missing
       scheduleObj = {
-        [prompt.startDate]: [
+        [data.startDate]: [
           {
             start_time: "09:00",
             end_time: "11:00",
-            subject: prompt.subjectsList[0] || "General",
-            task: "Fallback study session (AI unavailable)",
+            subject: subjectsList[0] || "General",
+            task: "Study session",
           },
         ],
       };
@@ -118,7 +108,7 @@ export async function POST(req: NextRequest) {
     const client = await clientPromise;
     const db = client.db();
 
-    const result = await db.collection("notebooks").insertOne({
+    const insertDoc: any = {
       userId,
       title: data.title,
       description: data.description || "",
@@ -134,9 +124,12 @@ export async function POST(req: NextRequest) {
       generatedSchedule: scheduleObj,
       resources: resourcesText,
       createdAt: new Date().toISOString(),
-    });
+    };
 
-    return NextResponse.json({ ok: true, notebookId: result.insertedId });
+    const result = await db.collection("notebooks").insertOne(insertDoc);
+    const notebookId = result.insertedId || insertDoc._id;
+
+    return NextResponse.json({ ok: true, notebookId });
   } catch (err: any) {
     console.error("Create notebook error:", err);
     return NextResponse.json({ error: err.message || "Failed to create notebook" }, { status: 500 });

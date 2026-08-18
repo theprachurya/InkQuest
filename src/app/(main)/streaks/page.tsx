@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { HalftoneBackground } from "@/components/comic/HalftoneBackground";
+
 import { Panel } from "@/components/comic/Panel";
 import { SpeechBubble } from "@/components/comic/SpeechBubble";
 
@@ -41,7 +41,7 @@ export default function StreaksPage() {
       <div className="max-w-4xl w-full relative z-10 flex flex-col gap-12">
         <header className="mb-4 flex flex-col md:flex-row justify-between md:items-end">
           <h1 className="font-display-xl text-5xl md:text-6xl text-primary -skew-x-2 uppercase border-b-4 border-black-border pb-4 inline-block">
-            Hero Stats
+            Study Analytics
           </h1>
           <a 
             href="/api/export" 
@@ -62,7 +62,7 @@ export default function StreaksPage() {
           <div className="space-y-12">
             <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
               {/* Wellness Score Card */}
-              <Panel color="var(--pow)" className="text-white transform -rotate-1 brutal-shadow border-4 border-black-border p-6 flex flex-col items-center justify-center relative overflow-hidden">
+              <Panel color="var(--primary)" className="text-white transform -rotate-1 brutal-shadow border-4 border-black-border p-6 flex flex-col items-center justify-center relative overflow-hidden">
                 <div className="absolute top-2 left-2 w-full h-full border-4 border-black-border opacity-20 pointer-events-none"></div>
                 <h2 className="font-headline-md text-2xl uppercase mb-4 text-center">Wellness Score</h2>
                 <div className="font-display-xl text-[120px] leading-none text-center drop-shadow-[6px_6px_0px_#141414]" style={{ WebkitTextStroke: "2px #141414" }}>
@@ -72,7 +72,7 @@ export default function StreaksPage() {
               </Panel>
 
               {/* Today's Focus Card */}
-              <Panel color="var(--bam)" className="text-white transform rotate-1 brutal-shadow border-4 border-black-border p-6 relative">
+              <Panel color="var(--surface)" className="text-on-surface transform rotate-1 brutal-shadow border-4 border-black-border p-6 relative">
                 <h2 className="font-headline-md text-2xl uppercase mb-6 border-b-4 border-black-border pb-2">Today's Focus</h2>
                 <div className="flex flex-col gap-6 text-xl font-bold font-body-lg">
                   <div className="flex justify-between border-b-2 border-dashed border-black-border pb-2">

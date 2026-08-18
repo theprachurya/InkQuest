@@ -32,7 +32,7 @@ When this new app is pushed to GitHub for Vercel deployment, it should be **its 
 
 ## 1. Project Snapshot
 
-An AI-native study planner and companion. Users upload their own course material; the app grounds every generated plan, chat answer, and mind map in that material via RAG — this is the NotebookLM-style core differentiator, not an afterthought. On top of that sits a power-user productivity layer (Pomodoro, ambient sound, journaling, streaks) and a fullscreen focus mode. Every study plan is a self-contained **notebook**.
+An AI-native study planner and companion. On top of that sits a power-user productivity layer (Pomodoro, ambient sound, journaling, streaks) and a fullscreen focus mode. Every study plan is a self-contained **notebook**.
 
 This merges two existing prototypes — a Flask study-plan generator and a Flask ambient/wellness companion — into **one** codebase, **one** database, **one** deployable app, on a **$0/month** stack, deployed to **Vercel**.
 
@@ -58,10 +58,7 @@ The original `INSTRUCTION.md` assumed a Flask + SQLite + Chroma stack (carried o
 | Concern | Original brief | New decision | Why |
 |---|---|---|---|
 | App framework | Flask + Jinja2 (both repos) | **Next.js (App Router, TypeScript)** | One runtime, one deploy target, first-class Vercel support, and Google Stitch's MCP output (HTML/CSS/design tokens) maps directly onto React components. |
-| Database | SQLite (per-repo, separate files) | **MongoDB Atlas, free M0 cluster** | SQLite needs persistent disk; serverless has none. Also unifies both legacy apps' storage into one schema (Phase 1 goal). |
-| Vector store | Chroma or sqlite-vec (file-based) | **MongoDB Atlas Vector Search** (same free M0 cluster) | Both original options are file-based and incompatible with ephemeral serverless disks. Atlas gives you the document DB *and* the vector index in one free service — no second system to sync. |
-| Doc extraction | PyMuPDF / python-docx / python-pptx | **Node-native: `unpdf` (PDF), `mammoth` (DOCX), a PPTX parser (e.g. `officeparser` or `node-pptx-parser`)** | Keeps the entire app on one runtime (Node), deployable as a single Vercel project — no second Python microservice to host and pay for. |
-| Embeddings | Gemini embedding endpoint | **Gemini embedding endpoint (unchanged)** | Free tier is genuinely generous; keep it. Batch requests to conserve the low per-minute request quota (see Section 11). |
+| Database | **MongoDB Atlas, free M0 cluster** | Unifies both legacy apps' storage into one schema. |
 | Plan/Q&A generation | Gemini | **Gemini (unchanged)** | Same reasoning. |
 | Ambient companion runtime | Podman/Docker container (~900MB, ffmpeg) | **Dropped — no container hosting** | Vercel doesn't host containers on the free plan; the ffmpeg dependency was only there for yt-dlp anyway (see below). |
 | yt-dlp downloads | Server-side downloads, Flask subprocess | **Local-only, opt-in CLI companion tool** (not part of the hosted app) | Long-running + native binary + disk writes cannot run in a serverless function. This also sidesteps running a YouTube-ToS-adjacent feature on a public hosted product — it stays a personal local tool, exactly as the original brief already flagged as the safer scope. |
@@ -82,7 +79,6 @@ The original `INSTRUCTION.md` assumed a Flask + SQLite + Chroma stack (carried o
 | Data fetching | `@tanstack/react-query` or `swr` (ingestion progress polling, notebook data) |
 | Database driver | official `mongodb` Node driver with a small typed data-access layer (see note below on why not Mongoose) |
 | Auth | `next-auth` (Auth.js) with `@auth/mongodb-adapter` |
-| File extraction | `unpdf`, `mammoth`, `officeparser` (or `node-pptx-parser`) |
 | Mind maps | `markmap-lib` + `markmap-view` (client-side, zero backend) |
 | Calendar | `@fullcalendar/react` (matches the original app's calendar UX; restyle to match Section 5) |
 | Package manager | `pnpm` |
@@ -214,9 +210,7 @@ Collections (write as Zod schemas in `models/`, keep Mongo flexible-schema but v
 
 - **users** — `_id, name, email, passwordHash?, image?, oauthProvider?, createdAt, preferences: { theme, fontScale, reducedMotion, soundOn }`
 - **notebooks** — `_id, userId, title, description, subjects[], startDate, endDate, hoursPerDay, offDays[], difficulty, learningGoal, status, createdAt`
-- **sourceFiles** — `_id, notebookId, userId, filename, blobUrl, fileType, sizeBytes, extractionStatus(pending|processing|done|failed), pageOrSlideCount, uploadedAt`
-- **chunks** — `_id, notebookId, sourceFileId, text, tokenCount, locationLabel (e.g. "p. 12" / "slide 4" / "§2.3"), topicTag, embedding (vector), createdAt` — **Atlas Vector Search index lives on `chunks.embedding`, pre-filtered by `notebookId`** (this is how "notebook = namespace" is implemented without separate collections per notebook).
-- **topics** — `_id, notebookId, canonicalTag, sourceFileIds[], summary, createdAt` — powers cross-file merging and feeds the mind map.
+- **topics** — `_id, notebookId, canonicalTag, summary, createdAt` — feeds the mind map.
 - **scheduleItems** — `_id, notebookId, date, startTime, endTime, subject, topicTag, task, videoRecommendation?, completed`
 - **qaMessages** — `_id, notebookId, userId, role(user|assistant), content, citedChunkIds[], createdAt`
 - **pomodoroSessions** — `_id, userId, notebookId?, startedAt, durationMinutes, mode(focus|break), completed`
@@ -227,29 +221,7 @@ Collections (write as Zod schemas in `models/`, keep Mongo flexible-schema but v
 
 ---
 
-## 7. RAG Pipeline (the core differentiator — get this right)
 
-| Stage | Approach |
-|---|---|
-| Upload | Client uploads directly to **Vercel Blob** via a client-upload token (never through a serverless function body — see Section 11, the 4.5MB body limit). |
-| Extraction | Node-native per format: `unpdf` for PDF (page-level, gives `locationLabel = "p. N"`), `mammoth` for DOCX (no native page concept — use paragraph/heading index as `locationLabel`, explicitly, since DOCX has no fixed pages), `officeparser`/`node-pptx-parser` for PPTX (`locationLabel = "slide N"`). Unify all three into one `{ text, locationLabel, sourceFileId }[]` shape. |
-| Chunking | ~500–800 tokens, with overlap, tagged with `sourceFileId` + `locationLabel`. |
-| Canonical topic tagging | LLM call per chunk (batched) assigns a canonical topic tag (e.g. `"Unit 1 – Organic Chemistry"`), stored as `chunks.topicTag`. **Then run a second pass**: collect the notebook's distinct tag list and ask the LLM to merge near-duplicate tags (e.g. "Unit 1" / "Unit 1 - Organic Chemistry" / "Ch1 Organic Chem" → one canonical tag) before writing `topics`. Per-chunk tagging alone drifts across files; the merge pass is what actually delivers the cross-file merging goal reliably. |
-| Embeddings | Gemini embedding endpoint, **batched** (multiple chunk texts per call) to conserve the free tier's low per-minute request quota. |
-| Vector store | **MongoDB Atlas Vector Search**, single `chunks` collection, retrieval always pre-filtered by `notebookId` (and optionally `topicTag`). |
-| Retrieval-time dedupe | When multiple files cover the same topic, near-duplicate chunks can both surface for a query — apply a similarity threshold to drop near-identical chunks from the final retrieved set so answers don't repeat themselves. |
-| Grounded generation | Plan generation and Q&A prompts receive retrieved chunks (with citations) per subject/topic instead of a bare subject-name string. |
-| Mind maps | `topics.summary` (LLM-generated per topic) assembled into a markdown outline, rendered client-side with `markmap` — zero backend rendering needed. |
-
-### 7.1 Async ingestion (working around serverless timeouts)
-
-Vercel Hobby functions cap at 60s (configurable up to that ceiling; default is much lower), Pro at up to 300s+. A large PDF's full extract→chunk→tag→embed pipeline can exceed that. Pattern:
-
-1. `POST /api/ingest/start` creates the `sourceFile` doc (`status: pending`) and returns immediately.
-2. A processing function handles a **batch** of chunks, updates a progress cursor on the `sourceFile` doc, and — if work remains — triggers `/api/ingest/continue` for the next batch (self-continuation) instead of trying to finish everything in one invocation.
-3. Client polls `/api/ingest/status/:id` (React Query/SWR) and shows a comic-styled progress state ("INKING PAGE 4/12…"), not a plain spinner.
-4. Ingestion must be **resumable if the user closes the tab** — progress lives in MongoDB, not in browser memory.
-5. If a robuster queue is wanted later, Upstash **QStash**'s free tier is a genuinely free, Vercel-friendly message queue — optional upgrade, not required for MVP.
 
 ---
 
@@ -259,7 +231,7 @@ Vercel Hobby functions cap at 60s (configurable up to that ceiling; default is m
 Carry over the original app's resilient-JSON philosophy: strict-JSON prompt (`learning_guide`, `resources`, `schedule` keys), extraction of JSON from a possibly-messy LLM response, and a fallback time-block schedule if generation or extraction fails. Add a `/api/plan/repair` route reimplementing the original "Attempt to Fix JSON" button. Views: list, calendar (FullCalendar, restyled), and raw JSON — same three views as the legacy app, styled per Section 5.
 
 ### 8.2 Notebook Q&A
-Chat UI styled as comic dialogue/speech bubbles. Retrieval scoped to the notebook (Section 7). Each answer shows its citations (file name + `locationLabel`). Optional "search the web too" toggle (Phase 3, optional) via a free-tier web search API (Tavily's free tier or Brave Search API's free tier both work; pick one, don't build both).
+Chat UI styled as comic dialogue/speech bubbles. Optional "search the web too" toggle (Phase 3, optional) via a free-tier web search API (Tavily's free tier or Brave Search API's free tier both work; pick one, don't build both).
 
 ### 8.3 Video Recommendations
 YouTube Data API v3 `search.list`, one query per topic. Cache results in `scheduleItems.videoRecommendation` — do not re-query on every page render; quota is 100 units/search, 10k/day.
@@ -320,11 +292,7 @@ Work strictly in order. Do not start a phase until the previous phase's Definiti
 - [ ] Screens: notebook dashboard, create-notebook form, notebook detail (list/calendar/raw), Pomodoro/ambient/journal hub, streak heatmap, settings.
 - **DoD:** a signed-in user can create a notebook, get a (non-grounded) generated plan, view it in all three formats, run Pomodoro sessions, journal, and see their streak heatmap — full functional parity with both legacy apps, unified under one account.
 
-### Phase 2 — RAG Core
-- [ ] File upload (client-direct-to-Blob), extraction (unpdf/mammoth/officeparser), chunking, two-pass topic tagging, batched embeddings, Atlas Vector Search index.
-- [ ] Async/resumable ingestion pipeline with progress UI (Section 7.1).
-- [ ] Notebook Q&A chat with retrieval + citations.
-- **DoD:** uploading two files with overlapping topics results in them being grouped under a shared tag; asking a question returns an answer grounded in retrieved chunks with correct file+location citations.
+
 
 ### Phase 3 — Grounded Generation + Video Recs
 - [ ] Plan generation prompt updated to use retrieved chunks per topic instead of a bare subject string.
@@ -359,15 +327,7 @@ Work strictly in order. Do not start a phase until the previous phase's Definiti
 - [ ] YouTube quota is cached against, never re-spent per page view.
 - [ ] A `usageCounters` per-user daily cap exists so one user (or bad actor) can't exhaust your personal free API keys on a public deployment.
 
-**RAG/content**
-- [ ] DOCX citations use paragraph/heading index (`locationLabel`), not a page number — DOCX has no fixed pages.
-- [ ] Scanned/image-only PDFs yield no extractable text — surface an explicit "no extractable text found" state rather than a silently empty notebook.
-- [ ] Per-file and per-notebook size caps are enforced and shown in the upload UI.
-- [ ] Duplicate file uploads are deduped by hash before reprocessing.
-- [ ] Prompts don't hardcode English — instruct the model to respond in the source material's language.
-- [ ] Topic-tag drift is caught by the merge pass (Section 7) and has a manual-correction UI as the final safety net.
-- [ ] An empty notebook (no files yet) shows a friendly comic "blank page" state on Q&A and mind-map screens, not a crash or blank void.
-- [ ] Retrieved chunks are deduped by similarity before being shown, so near-identical content from two merged files doesn't repeat in an answer.
+
 
 **Product/UX**
 - [ ] Focus-mode exit prompt fires only on true `fullscreenchange`, with a documented iOS Safari fallback.

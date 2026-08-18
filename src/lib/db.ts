@@ -39,7 +39,13 @@ class LocalCollection<T extends Record<string, any> = any> {
         continue;
       }
 
-      if (condition && typeof condition === "object" && !Array.isArray(condition) && !(condition instanceof Date)) {
+      if (
+        condition && 
+        typeof condition === "object" && 
+        !Array.isArray(condition) && 
+        !(condition instanceof Date) &&
+        Object.keys(condition).some(k => k.startsWith("$"))
+      ) {
         if ("$gte" in condition) {
           const docVal = doc[key] instanceof Date ? doc[key].toISOString() : doc[key];
           const queryVal = condition.$gte instanceof Date ? condition.$gte.toISOString() : condition.$gte;
@@ -165,6 +171,17 @@ class LocalCollection<T extends Record<string, any> = any> {
       this.db.save();
     }
     return { modifiedCount: count };
+  }
+
+  async deleteOne(query: Query): Promise<{ deletedCount: number }> {
+    const all = this.getDocs();
+    const idx = all.findIndex((d) => this.matches(d, query));
+    if (idx !== -1) {
+      all.splice(idx, 1);
+      this.db.save();
+      return { deletedCount: 1 };
+    }
+    return { deletedCount: 0 };
   }
 
   async deleteMany(query: Query): Promise<{ deletedCount: number }> {

@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { Anybody, Work_Sans, JetBrains_Mono } from "next/font/google";
 import "./globals.css";
-
+import { ThemeProvider } from "next-themes";
 const fontAnybody = Anybody({
   variable: "--font-anybody",
   subsets: ["latin"],
@@ -52,12 +52,17 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html
       lang="en"
+      suppressHydrationWarning
       className={`${fontAnybody.variable} ${fontWorkSans.variable} ${fontJetBrainsMono.variable} h-full antialiased`}
     >
       <head>
         <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap" rel="stylesheet" />
       </head>
-      <body className="min-h-full flex flex-col font-work-sans bg-paper text-on-background bg-[radial-gradient(#dcd9d9_1px,transparent_1px)] bg-[size:8px_8px]">{children}</body>
+      <body className="min-h-full flex flex-col font-work-sans bg-background text-on-background">
+        <ThemeProvider attribute="class" defaultTheme="system" enableSystem>
+          {children}
+        </ThemeProvider>
+      </body>
     </html>
   );
 }

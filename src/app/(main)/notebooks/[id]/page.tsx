@@ -37,6 +37,7 @@ export default function PlanPage() {
   const [viewMode, setViewMode] = useState<"list" | "calendar" | "raw">("list");
   const [videos, setVideos] = useState<VideoItem[]>([]);
   const [loadingVideos, setLoadingVideos] = useState(false);
+  const [activeVideoSubject, setActiveVideoSubject] = useState<string>("");
   const [repairing, setRepairing] = useState(false);
   const [completedTasks, setCompletedTasks] = useState<Record<string, boolean>>({});
 
@@ -47,10 +48,8 @@ export default function PlanPage() {
         if (res.ok) {
           const data = await res.json();
           setNotebook(data.notebook);
-
-          // Fetch recommended videos for first subject
           if (data.notebook?.subjects?.length > 0) {
-            fetchVideos(data.notebook.subjects[0]);
+            setActiveVideoSubject(data.notebook.subjects[0]);
           }
         }
       } catch (err) {
@@ -87,7 +86,11 @@ export default function PlanPage() {
       });
       if (res.ok) {
         const data = await res.json();
-        setNotebook((prev: any) => ({ ...prev, generatedSchedule: data.schedule }));
+        setNotebook((prev: any) => ({ 
+          ...prev, 
+          generatedSchedule: data.schedule,
+          generatedGuide: data.guide || prev.generatedGuide 
+        }));
       } else {
         alert("Failed to repair schedule");
       }
@@ -110,7 +113,7 @@ export default function PlanPage() {
     return (
       <div className="flex items-center justify-center py-20">
         <Panel color="var(--paper)">
-          <h2 className="font-headline-lg text-2xl uppercase animate-pulse">Loading Battle Plan...</h2>
+          <h2 className="font-headline-lg text-2xl uppercase animate-pulse">Loading Study Plan...</h2>
         </Panel>
       </div>
     );
@@ -119,8 +122,8 @@ export default function PlanPage() {
   if (!notebook) {
     return (
       <Panel color="var(--paper)" className="text-center py-12">
-        <h2 className="font-display-xl text-3xl text-primary -skew-x-2 uppercase mb-4">Quest Not Found</h2>
-        <p className="font-body-md">This notebook could not be retrieved from the grimoire.</p>
+        <h2 className="font-display-xl text-3xl text-primary -skew-x-2 uppercase mb-4">Plan Not Found</h2>
+        <p className="font-body-md">This study plan could not be retrieved from the database.</p>
       </Panel>
     );
   }
@@ -156,7 +159,7 @@ export default function PlanPage() {
         <section>
           <Panel color="var(--paper)" className="border-4 border-black-border brutal-shadow">
             <h2 className="font-headline-md text-2xl uppercase text-primary mb-3 border-b-4 border-black-border pb-1 inline-block -skew-x-2">
-              Grimoire Learning Guide
+              AI Learning Guide
             </h2>
             <p className="font-body-md text-lg leading-relaxed whitespace-pre-wrap font-bold text-on-surface">
               {notebook.generatedGuide}
@@ -196,7 +199,7 @@ export default function PlanPage() {
       {/* Schedule Panel based on viewMode */}
       <section>
         <h2 className="font-display-xl text-3xl uppercase text-primary -skew-x-2 mb-4">
-          Today's Battle Plan
+          Today's Study Plan
         </h2>
 
         {viewMode === "list" && (
@@ -300,30 +303,42 @@ export default function PlanPage() {
       <section>
         <div className="flex justify-between items-center mb-4">
           <h2 className="font-display-xl text-3xl uppercase text-primary -skew-x-2">
-            Visual Lore (Video Recs)
+            Recommended Videos
           </h2>
-          {notebook.subjects?.length > 1 && (
-            <div className="flex gap-2">
-              {notebook.subjects.map((sub: string) => (
-                <button
-                  key={sub}
-                  onClick={() => fetchVideos(sub)}
-                  className="font-label-mono text-xs uppercase px-2 py-1 border-2 border-black-border bg-zap text-ink font-bold"
-                >
-                  {sub}
-                </button>
-              ))}
-            </div>
-          )}
         </div>
+
+        {notebook.subjects?.length > 0 && (
+          <div className="flex flex-wrap gap-2 mb-6 border-b-4 border-black-border pb-4">
+            {notebook.subjects.map((sub: string) => (
+              <button
+                key={sub}
+                onClick={() => {
+                  setActiveVideoSubject(sub);
+                  setVideos([]); // Reset videos when switching tabs so user has to load them
+                }}
+                className={`font-label-mono text-sm uppercase px-4 py-2 border-4 border-black-border font-bold transition-transform -skew-x-2 ${
+                  activeVideoSubject === sub ? "bg-primary text-white scale-105 brutal-shadow" : "bg-surface text-on-surface hover:bg-surface-variant"
+                }`}
+              >
+                {sub}
+              </button>
+            ))}
+          </div>
+        )}
 
         {loadingVideos ? (
           <div className="p-8 text-center font-headline-md animate-pulse">
-            Scanning YouTube for topic videos...
+            Scanning YouTube for {activeVideoSubject} videos...
           </div>
         ) : videos.length === 0 ? (
-          <Panel color="var(--paper)" className="text-center py-8">
-            <p className="font-body-md font-bold">No visual lore videos found for this topic.</p>
+          <Panel color="var(--paper)" className="text-center py-12 flex flex-col items-center">
+            <p className="font-body-md font-bold mb-4">Ready to learn more about {activeVideoSubject}?</p>
+            <button
+              onClick={() => fetchVideos(activeVideoSubject)}
+              className="bg-zap text-ink font-headline-md text-lg py-3 px-6 border-4 border-black-border brutal-shadow sticker-hover transition-all uppercase -skew-x-2"
+            >
+              Load Video Recommendations
+            </button>
           </Panel>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
@@ -347,7 +362,7 @@ export default function PlanPage() {
                     rel="noreferrer"
                     className="mt-auto block text-center w-full border-4 border-black-border bg-pow text-white font-headline-md py-2 uppercase -skew-x-2 active:translate-y-1 active:translate-x-1 hover:brightness-110"
                   >
-                    Watch Lore
+                    Watch Video
                   </a>
                 </div>
               </Panel>

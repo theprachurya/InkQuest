@@ -65,7 +65,7 @@ export default function AuthPage() {
               className="jrpg-input w-full bg-background border-4 border-on-surface font-body-lg text-body-lg text-on-surface px-4 py-3 focus:ring-0 focus:skew-x-[-1deg] focus:border-[#FF2E93] transition-all" 
               id="email" 
               name="email" 
-              placeholder="player@studyquest.com" 
+              placeholder="student@studyplanner.com" 
               required 
               type="email"
               value={email}
@@ -98,7 +98,7 @@ export default function AuthPage() {
           <div className="pt-4 flex flex-col gap-4">
             {/* Primary Login Button (Sticker Style) */}
             <button disabled={isSubmitting} className="sticker-hover w-full bg-primary border-4 border-on-surface brutal-shadow py-4 flex items-center justify-center gap-2 transition-all disabled:opacity-60" type="submit">
-              <span className="font-headline-md text-headline-md text-on-primary uppercase italic -skew-x-2">{isSubmitting ? "LOADING..." : mode === "signIn" ? "START QUEST" : "CREATE CHARACTER"}</span>
+              <span className="font-headline-md text-headline-md text-on-primary uppercase italic -skew-x-2">{isSubmitting ? "LOADING..." : mode === "signIn" ? "START SESSION" : "CREATE ACCOUNT"}</span>
               <span className="material-symbols-outlined text-on-primary" style={{ fontVariationSettings: "'FILL' 1" }}>play_arrow</span>
             </button>
           </div>

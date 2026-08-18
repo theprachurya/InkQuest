@@ -126,7 +126,7 @@ export default function MindMapPage() {
     return (
       <div className="flex items-center justify-center min-h-[calc(100vh-100px)]">
         <Panel color="var(--paper)" className="text-center py-12 px-8">
-          <h2 className="font-headline-lg text-2xl uppercase animate-pulse">Summoning Grimoire...</h2>
+          <h2 className="font-headline-lg text-2xl uppercase animate-pulse">Loading Mind Map...</h2>
         </Panel>
       </div>
     );
@@ -136,7 +136,7 @@ export default function MindMapPage() {
     return (
       <div className="flex flex-col items-center justify-center min-h-[calc(100vh-100px)] p-8">
         <Panel color="var(--paper)" className="text-center py-16 px-8 max-w-lg brutal-shadow border-4 border-black-border">
-          <h2 className="font-display-xl text-3xl text-primary -skew-x-2 uppercase mb-4">No Grimoires Found</h2>
+          <h2 className="font-display-xl text-3xl text-primary -skew-x-2 uppercase mb-4">No Mind Map Found</h2>
           <p className="font-body-md text-lg mb-8 font-bold text-on-surface-variant">
             Create a notebook first to generate interactive AI Mind Maps!
           </p>
@@ -155,7 +155,7 @@ export default function MindMapPage() {
       {/* Header Actions */}
       <div className="absolute top-4 left-4 z-20 flex flex-wrap items-center gap-3">
         <div className="bg-pow text-white font-headline-md px-4 py-2 border-4 border-black-border brutal-shadow -skew-x-2">
-          Grimoire Map
+          Knowledge Map
         </div>
 
         {/* Notebook Selector */}

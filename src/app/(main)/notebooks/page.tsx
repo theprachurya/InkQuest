@@ -6,6 +6,7 @@ import Link from "next/link";
 import { Panel } from "@/components/comic/Panel";
 import { StickerButton } from "@/components/comic/StickerButton";
 import { SpeechBubble } from "@/components/comic/SpeechBubble";
+import DeleteNotebookButton from "./DeleteNotebookButton";
 
 export default async function NotebooksPage() {
   const session = await getServerSession(authOptions);
@@ -28,7 +29,7 @@ export default async function NotebooksPage() {
       <div className="flex flex-col md:flex-row justify-between items-start md:items-end mb-8 gap-4">
         <div>
           <span className="inline-block px-2 py-1 bg-tertiary text-on-tertiary font-label-mono text-label-mono uppercase border-2 border-black-border -skew-x-2 mb-2">Library Hub</span>
-          <h2 className="font-display-xl text-display-xl text-on-background -skew-x-4 uppercase tracking-tighter" style={{ textShadow: "3px 3px 0 #bc000a" }}>YOUR QUEST LOG</h2>
+          <h2 className="font-display-xl text-display-xl text-on-background -skew-x-4 uppercase tracking-tighter" style={{ textShadow: "3px 3px 0 #bc000a" }}>STUDY PLANS</h2>
         </div>
         <Link href="/notebooks/new">
           <button className="flex items-center gap-2 bg-pow text-white font-headline-md text-headline-md py-3 px-6 border-4 border-black-border brutal-shadow sticker-hover transition-all -skew-x-2">
@@ -40,7 +41,7 @@ export default async function NotebooksPage() {
       {notebooks.length === 0 ? (
         <Panel color="var(--paper)" className="text-center py-20 flex flex-col items-center">
           <SpeechBubble tailPosition="bottom-left" color="var(--combo)">
-            <h2 className="text-2xl font-bold mb-2">No quests yet!</h2>
+            <h2 className="text-2xl font-bold mb-2">No plans yet!</h2>
           </SpeechBubble>
           <p className="text-xl mb-8 font-body-md mt-4">Time to start a new learning adventure.</p>
           <Link href="/notebooks/new">
@@ -64,9 +65,10 @@ export default async function NotebooksPage() {
               <div key={nb._id.toString()} className="bg-surface border-4 border-black-border brutal-shadow-card flex flex-col relative group transition-transform hover:-translate-y-1">
                 <div className={`h-32 border-b-4 border-black-border relative overflow-hidden ${bgColorClass}`}>
                   <div className="bg-cover bg-center w-full h-full mix-blend-multiply opacity-80" style={{ backgroundImage: bgImage }}></div>
-                  <span className="absolute top-2 right-2 bg-white text-on-background font-label-mono text-label-mono px-2 py-1 border-2 border-black-border">
+                  <span className="absolute top-2 right-2 bg-white text-on-background font-label-mono text-label-mono px-2 py-1 border-2 border-black-border z-10">
                     {nb.difficulty ? `LVL ${nb.difficulty}` : "LVL 1"}
                   </span>
+                  <DeleteNotebookButton notebookId={nb._id.toString()} />
                 </div>
                 <div className="p-4 flex-1 flex flex-col">
                   <h3 className="font-headline-lg text-headline-lg-mobile md:text-headline-lg mb-2 -skew-x-2 truncate">{nb.title}</h3>
@@ -81,7 +83,7 @@ export default async function NotebooksPage() {
                     </div>
                     <Link href={`/notebooks/${nb._id}`}>
                       <button className="w-full bg-secondary text-white font-headline-md text-headline-md py-2 border-4 border-black-border brutal-shadow sticker-hover transition-all uppercase">
-                        ENTER
+                        OPEN
                       </button>
                     </Link>
                   </div>

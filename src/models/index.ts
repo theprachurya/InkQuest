@@ -100,50 +100,6 @@ export const UsageCounterSchema = z.object({
   youtubeUnits: z.number().default(0),
 });
 
-// Infer types
-export type User = z.infer<typeof UserSchema>;
-export type Notebook = z.infer<typeof NotebookSchema>;
-export type ScheduleItem = z.infer<typeof ScheduleItemSchema>;
-export type PomodoroSession = z.infer<typeof PomodoroSessionSchema>;
-export type StudyEvent = z.infer<typeof StudyEventSchema>;
-export type JournalEntry = z.infer<typeof JournalEntrySchema>;
-export type AmbientSound = z.infer<typeof AmbientSoundSchema>;
-export type UsageCounter = z.infer<typeof UsageCounterSchema>;
-
-export const SourceFileSchema = z.object({
-  _id: z.string().optional(),
-  notebookId: z.string(),
-  userId: z.string(),
-  filename: z.string(),
-  blobUrl: z.string(),
-  fileType: z.string(),
-  sizeBytes: z.number(),
-  extractionStatus: z.enum(["pending", "processing", "done", "failed"]).default("pending"),
-  pageOrSlideCount: z.number().optional(),
-  uploadedAt: z.string().or(z.date()),
-});
-
-export const ChunkSchema = z.object({
-  _id: z.string().optional(),
-  notebookId: z.string(),
-  sourceFileId: z.string(),
-  text: z.string(),
-  tokenCount: z.number().optional(),
-  locationLabel: z.string(),
-  topicTag: z.string().optional(),
-  embedding: z.array(z.number()).optional(),
-  createdAt: z.string().or(z.date()),
-});
-
-export const TopicSchema = z.object({
-  _id: z.string().optional(),
-  notebookId: z.string(),
-  canonicalTag: z.string(),
-  sourceFileIds: z.array(z.string()),
-  summary: z.string(),
-  createdAt: z.string().or(z.date()),
-});
-
 export const QaMessageSchema = z.object({
   _id: z.string().optional(),
   notebookId: z.string(),
@@ -154,7 +110,13 @@ export const QaMessageSchema = z.object({
   createdAt: z.string().or(z.date()),
 });
 
-export type SourceFile = z.infer<typeof SourceFileSchema>;
-export type Chunk = z.infer<typeof ChunkSchema>;
-export type Topic = z.infer<typeof TopicSchema>;
+// Infer types
+export type User = z.infer<typeof UserSchema>;
+export type Notebook = z.infer<typeof NotebookSchema>;
+export type ScheduleItem = z.infer<typeof ScheduleItemSchema>;
+export type PomodoroSession = z.infer<typeof PomodoroSessionSchema>;
+export type StudyEvent = z.infer<typeof StudyEventSchema>;
+export type JournalEntry = z.infer<typeof JournalEntrySchema>;
+export type AmbientSound = z.infer<typeof AmbientSoundSchema>;
+export type UsageCounter = z.infer<typeof UsageCounterSchema>;
 export type QaMessage = z.infer<typeof QaMessageSchema>;
