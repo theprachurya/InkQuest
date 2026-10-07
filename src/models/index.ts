@@ -34,6 +34,9 @@ export const NotebookSchema = z.object({
   hoursPerDay: z.number().min(0.5),
   offDays: z.array(z.string()).default([]),
   difficulty: z.record(z.string(), z.string()).optional(), // subject -> 'easy'|'medium'|'hard'
+  subjectPriorities: z.record(z.string(), z.enum(["low", "medium", "high"])).optional(),
+  subjectExamDates: z.record(z.string(), z.string()).optional(),
+  topicsBySubject: z.record(z.string(), z.array(z.string())).optional(),
   learningGoal: z.string().optional(),
   status: z.enum(["active", "completed", "archived"]).default("active"),
   generatedGuide: z.string().optional(),

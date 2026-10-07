@@ -1,16 +1,32 @@
 import fs from "fs";
 import path from "path";
 import crypto from "crypto";
+import { MongoClient, type Collection, type FindCursor } from "mongodb";
 
 const DATA_DIR = path.join(process.cwd(), "data");
 const DB_FILE = path.join(DATA_DIR, "studyquest_db.json");
 
-// Ensure data directory exists
-if (!fs.existsSync(DATA_DIR)) {
-  fs.mkdirSync(DATA_DIR, { recursive: true });
+export type Query<T = any> = Record<string, any>;
+type SortOrder = Record<string, 1 | -1>;
+type Projection = Record<string, number>;
+
+interface FindChain<T> {
+  sort(sortOrder: SortOrder): FindChain<T>;
+  limit(count: number): FindChain<T>;
+  project(projection: Projection): FindChain<T>;
+  toArray(): Promise<T[]>;
 }
 
-export type Query<T = any> = Record<string, any>;
+interface CollectionLike<T extends Record<string, any> = any> {
+  find(query?: Query): FindChain<T>;
+  findOne(query?: Query): Promise<T | null>;
+  insertOne(doc: Partial<T>): Promise<{ insertedId: string }>;
+  insertMany(docs: Partial<T>[]): Promise<{ insertedIds: Record<number, string>; insertedCount: number }>;
+  updateOne(query: Query, update: { $set?: Partial<T> }): Promise<{ modifiedCount: number }>;
+  updateMany(query: Query, update: { $set?: Partial<T> }): Promise<{ modifiedCount: number }>;
+  deleteOne(query: Query): Promise<{ deletedCount: number }>;
+  deleteMany(query: Query): Promise<{ deletedCount: number }>;
+}
 
 class LocalCollection<T extends Record<string, any> = any> {
   private name: string;
@@ -73,50 +89,60 @@ class LocalCollection<T extends Record<string, any> = any> {
     return true;
   }
 
-  find(query: Query = {}) {
+  find(query: Query = {}): FindChain<T> {
     const all = this.getDocs();
-    let filtered = Object.keys(query).length === 0 ? [...all] : all.filter((d) => this.matches(d, query));
+    const filtered = Object.keys(query).length === 0 ? [...all] : all.filter((d) => this.matches(d, query));
+    let sortOrder: SortOrder | undefined;
+    let limitCount: number | undefined;
+    let projection: Projection | undefined;
 
-    return {
-      sort: (sortObj: Record<string, 1 | -1>) => {
-        const [sortKey, dir] = Object.entries(sortObj)[0] || ["_id", -1];
-        filtered.sort((a, b) => {
-          const valA = a[sortKey];
-          const valB = b[sortKey];
-          if (valA === valB) return 0;
-          if (valA > valB) return dir === 1 ? 1 : -1;
-          return dir === 1 ? -1 : 1;
-        });
-        return {
-          limit: (n: number) => {
-            filtered = filtered.slice(0, n);
-            return {
-              toArray: async () => filtered,
-              project: (projection: Record<string, number>) => ({
-                toArray: async () => filtered,
-              }),
-            };
-          },
-          toArray: async () => filtered,
-          project: (projection: Record<string, number>) => ({
-            toArray: async () => filtered,
-          }),
-        };
+    const chain: FindChain<T> = {
+      sort: (order) => {
+        sortOrder = order;
+        return chain;
       },
-      limit: (n: number) => {
-        filtered = filtered.slice(0, n);
-        return {
-          toArray: async () => filtered,
-          project: (projection: Record<string, number>) => ({
-            toArray: async () => filtered,
-          }),
-        };
+      limit: (count) => {
+        limitCount = count;
+        return chain;
       },
-      project: (projection: Record<string, number>) => ({
-        toArray: async () => filtered,
-      }),
-      toArray: async () => filtered,
+      project: (fields) => {
+        projection = fields;
+        return chain;
+      },
+      toArray: async () => {
+        let result = [...filtered];
+        if (sortOrder) {
+          const [sortKey, direction] = Object.entries(sortOrder)[0] || ["_id", -1];
+          result.sort((a, b) => {
+            const left = a[sortKey];
+            const right = b[sortKey];
+            if (left === right) return 0;
+            if (left > right) return direction === 1 ? 1 : -1;
+            return direction === 1 ? -1 : 1;
+          });
+        }
+        if (limitCount !== undefined) result = result.slice(0, limitCount);
+        const selectedProjection = projection;
+        if (selectedProjection) {
+          const included = Object.keys(selectedProjection).filter((key) => selectedProjection[key] === 1);
+          const excluded = Object.keys(selectedProjection).filter((key) => selectedProjection[key] === 0);
+          result = result.map((doc) => {
+            if (included.length > 0) {
+              const projected: Record<string, any> = {};
+              for (const key of included) if (key in doc) projected[key] = doc[key];
+              if (selectedProjection._id !== 0 && "_id" in doc) projected._id = doc._id;
+              return projected as T;
+            }
+            const projected = { ...doc };
+            for (const key of excluded) delete projected[key];
+            return projected;
+          });
+        }
+        return result;
+      },
     };
+
+    return chain;
   }
 
   async findOne(query: Query = {}): Promise<T | null> {
@@ -201,6 +227,9 @@ class LocalDB {
   private loaded = false;
 
   constructor() {
+    if (!fs.existsSync(DATA_DIR)) {
+      fs.mkdirSync(DATA_DIR, { recursive: true });
+    }
     this.load();
   }
 
@@ -248,17 +277,137 @@ class LocalDB {
   }
 }
 
-// Global cached instance across Next.js reloads
-const globalLocalDB = global as typeof globalThis & { _localDB?: LocalDB };
-if (!globalLocalDB._localDB) {
-  globalLocalDB._localDB = new LocalDB();
+class MongoCollection<T extends Record<string, any> = any> implements CollectionLike<T> {
+  constructor(private readonly name: string) {}
+
+  private async getCollection(): Promise<Collection<T>> {
+    const uri = process.env.MONGODB_URI;
+    if (!uri) {
+      throw new Error("MONGODB_URI is required when Study Quest runs on Vercel.");
+    }
+
+    const client = await getMongoClient(uri);
+    return client.db(process.env.MONGODB_DB || "studyquest").collection<T>(this.name);
+  }
+
+  find(query: Query = {}): FindChain<T> {
+    let sortOrder: SortOrder | undefined;
+    let limitCount: number | undefined;
+    let projection: Projection | undefined;
+    const chain: FindChain<T> = {
+      sort: (order) => {
+        sortOrder = order;
+        return chain;
+      },
+      limit: (count) => {
+        limitCount = count;
+        return chain;
+      },
+      project: (fields) => {
+        projection = fields;
+        return chain;
+      },
+      toArray: async () => {
+        const collection = await this.getCollection();
+        const cursor = collection.find(query) as unknown as FindCursor<T>;
+        if (sortOrder) cursor.sort(sortOrder);
+        if (limitCount !== undefined) cursor.limit(limitCount);
+        if (projection) cursor.project(projection);
+        return cursor.toArray() as Promise<T[]>;
+      },
+    };
+    return chain;
+  }
+
+  async findOne(query: Query = {}): Promise<T | null> {
+    return (await this.getCollection()).findOne(query) as Promise<T | null>;
+  }
+
+  async insertOne(doc: Partial<T>): Promise<{ insertedId: string }> {
+    const _id = doc._id || crypto.randomUUID().replace(/-/g, "").slice(0, 24);
+    const insertDoc = { ...doc, _id } as unknown as Parameters<Collection<T>["insertOne"]>[0];
+    const result = await (await this.getCollection()).insertOne(insertDoc);
+    return { insertedId: String(result.insertedId) };
+  }
+
+  async insertMany(docs: Partial<T>[]): Promise<{ insertedIds: Record<number, string>; insertedCount: number }> {
+    const documents = docs.map((doc) => ({
+      ...doc,
+      _id: doc._id || crypto.randomUUID().replace(/-/g, "").slice(0, 24),
+    })) as unknown as Parameters<Collection<T>["insertMany"]>[0];
+    const result = await (await this.getCollection()).insertMany(documents);
+    return {
+      insertedIds: Object.fromEntries(
+        Object.entries(result.insertedIds).map(([index, id]) => [Number(index), String(id)]),
+      ),
+      insertedCount: result.insertedCount,
+    };
+  }
+
+  async updateOne(query: Query, update: { $set?: Partial<T> }): Promise<{ modifiedCount: number }> {
+    const result = await (await this.getCollection()).updateOne(query, update);
+    return { modifiedCount: result.modifiedCount };
+  }
+
+  async updateMany(query: Query, update: { $set?: Partial<T> }): Promise<{ modifiedCount: number }> {
+    const result = await (await this.getCollection()).updateMany(query, update);
+    return { modifiedCount: result.modifiedCount };
+  }
+
+  async deleteOne(query: Query): Promise<{ deletedCount: number }> {
+    const result = await (await this.getCollection()).deleteOne(query);
+    return { deletedCount: result.deletedCount };
+  }
+
+  async deleteMany(query: Query): Promise<{ deletedCount: number }> {
+    const result = await (await this.getCollection()).deleteMany(query);
+    return { deletedCount: result.deletedCount };
+  }
 }
 
-export const localDB = globalLocalDB._localDB;
+type GlobalDBState = typeof globalThis & {
+  _localDB?: LocalDB;
+  _mongoClientPromise?: Promise<MongoClient>;
+};
+
+const globalDBState = globalThis as GlobalDBState;
+
+function getMongoClient(uri: string): Promise<MongoClient> {
+  if (!globalDBState._mongoClientPromise) {
+    globalDBState._mongoClientPromise = new MongoClient(uri, {
+      maxPoolSize: 5,
+      serverSelectionTimeoutMS: 10_000,
+    }).connect();
+  }
+  return globalDBState._mongoClientPromise;
+}
+
+function getLocalDB(): LocalDB {
+  if (process.env.VERCEL === "1") {
+    throw new Error("Configure MONGODB_URI in Vercel before using Study Quest.");
+  }
+  if (!globalDBState._localDB) globalDBState._localDB = new LocalDB();
+  return globalDBState._localDB;
+}
+
+export const localDB = {
+  collection<T extends Record<string, any> = any>(name: string): LocalCollection<T> {
+    return getLocalDB().collection<T>(name);
+  },
+};
+
+const appDatabase = {
+  collection<T extends Record<string, any> = any>(name: string): CollectionLike<T> {
+    if (process.env.MONGODB_URI || process.env.VERCEL === "1") {
+      return new MongoCollection<T>(name);
+    }
+    return getLocalDB().collection<T>(name);
+  },
+};
 
 export class LocalMongoClient {
   db() {
-    return localDB;
+    return appDatabase;
   }
 }
 

@@ -7,14 +7,25 @@ import { Panel } from "@/components/comic/Panel";
 interface SubjectEntry {
   name: string;
   difficulty: "easy" | "medium" | "hard";
+  priority: "low" | "medium" | "high";
+  examDate: string;
+  topics: string;
 }
+
+const emptySubject = (): SubjectEntry => ({
+  name: "",
+  difficulty: "medium",
+  priority: "medium",
+  examDate: "",
+  topics: "",
+});
 
 export default function CreateNotebookPage() {
   const router = useRouter();
   const [loading, setLoading] = useState(false);
-  const [subjects, setSubjects] = useState<SubjectEntry[]>([{ name: "", difficulty: "medium" }]);
+  const [subjects, setSubjects] = useState<SubjectEntry[]>([emptySubject()]);
 
-  const addSubject = () => setSubjects([...subjects, { name: "", difficulty: "medium" }]);
+  const addSubject = () => setSubjects([...subjects, emptySubject()]);
 
   const updateSubject = (index: number, key: keyof SubjectEntry, value: string) => {
     const newSubs = [...subjects];
@@ -45,11 +56,33 @@ export default function CreateNotebookPage() {
       return acc;
     }, {} as Record<string, string>);
 
+    const subjectPriorities = validSubjects.reduce((acc, curr) => {
+      acc[curr.name] = curr.priority;
+      return acc;
+    }, {} as Record<string, "low" | "medium" | "high">);
+
+    const subjectExamDates = validSubjects.reduce((acc, curr) => {
+      if (curr.examDate) acc[curr.name] = curr.examDate;
+      return acc;
+    }, {} as Record<string, string>);
+
+    const topicsBySubject = validSubjects.reduce((acc, curr) => {
+      const topics = curr.topics
+        .split(/[\n,]/)
+        .map((topic) => topic.trim())
+        .filter(Boolean);
+      if (topics.length > 0) acc[curr.name] = topics;
+      return acc;
+    }, {} as Record<string, string[]>);
+
     const data = {
       title: (formData.get("title") as string) || "",
       description: (formData.get("description") as string) || "",
       subjects: validSubjects.map((s) => s.name).join(", "),
       subjectDifficulties,
+      subjectPriorities,
+      subjectExamDates,
+      topicsBySubject,
       startDate: (formData.get("startDate") as string) || "",
       endDate: (formData.get("endDate") as string) || "",
       hoursPerDay: parseFloat((formData.get("hoursPerDay") as string) || "2"),
@@ -101,26 +134,57 @@ export default function CreateNotebookPage() {
             <label className="block text-xl font-black uppercase font-headline-md">Subjects & Difficulty</label>
             <div className="bg-surface-container border-4 border-black-border p-4 space-y-4 shadow-[4px_4px_0px_0px_rgba(28,27,27,1)]">
               {subjects.map((sub, idx) => (
-                <div key={idx} className="flex flex-col md:flex-row gap-4 items-center">
-                  <input 
-                    placeholder="e.g. Machine Learning"
+                <div key={idx} className="grid grid-cols-1 md:grid-cols-12 gap-3 items-center">
+                  <input
+                    aria-label={`Subject ${idx + 1}`}
+                    placeholder="e.g. Mathematics"
                     required
                     value={sub.name}
                     onChange={(e) => updateSubject(idx, "name", e.target.value)}
-                    className="flex-1 border-4 border-black-border p-2 text-lg font-bold outline-none focus:border-primary"
+                    className="md:col-span-4 min-w-0 border-4 border-black-border p-2 text-lg font-bold outline-none focus:border-primary"
                   />
-                  <select 
+                  <select
+                    aria-label={`Difficulty for subject ${idx + 1}`}
                     value={sub.difficulty}
-                    onChange={(e) => updateSubject(idx, "difficulty", e.target.value as any)}
-                    className="border-4 border-black-border p-2 text-lg font-bold outline-none focus:border-primary uppercase w-full md:w-auto"
+                    onChange={(e) => updateSubject(idx, "difficulty", e.target.value as SubjectEntry["difficulty"])}
+                    className="md:col-span-2 min-w-0 border-4 border-black-border p-2 text-lg font-bold outline-none focus:border-primary uppercase"
                   >
                     <option value="easy">Easy</option>
                     <option value="medium">Medium</option>
                     <option value="hard">Hard</option>
                   </select>
-                  <button type="button" onClick={() => removeSubject(idx)} className="text-error font-bold material-symbols-outlined hover:scale-110">
+                  <select
+                    aria-label={`Priority for subject ${idx + 1}`}
+                    value={sub.priority}
+                    onChange={(e) => updateSubject(idx, "priority", e.target.value as SubjectEntry["priority"])}
+                    className="md:col-span-2 min-w-0 border-4 border-black-border p-2 text-lg font-bold outline-none focus:border-primary uppercase"
+                  >
+                    <option value="low">Low priority</option>
+                    <option value="medium">Medium</option>
+                    <option value="high">High priority</option>
+                  </select>
+                  <input
+                    aria-label={`Exam date for subject ${idx + 1}`}
+                    type="date"
+                    value={sub.examDate}
+                    onChange={(e) => updateSubject(idx, "examDate", e.target.value)}
+                    className="md:col-span-3 min-w-0 border-4 border-black-border p-2 font-bold outline-none focus:border-primary"
+                  />
+                  <button
+                    type="button"
+                    aria-label={`Remove subject ${idx + 1}`}
+                    onClick={() => removeSubject(idx)}
+                    className="md:col-span-1 text-error font-bold material-symbols-outlined hover:scale-110"
+                  >
                     delete
                   </button>
+                  <input
+                    aria-label={`Topics or chapters for subject ${idx + 1}`}
+                    placeholder="Topics or chapters (comma separated, optional)"
+                    value={sub.topics}
+                    onChange={(e) => updateSubject(idx, "topics", e.target.value)}
+                    className="md:col-span-12 min-w-0 border-4 border-black-border p-2 text-sm font-bold outline-none focus:border-primary"
+                  />
                 </div>
               ))}
               <button type="button" onClick={addSubject} className="text-primary font-bold uppercase text-sm flex items-center gap-1 hover:underline">
@@ -142,7 +206,7 @@ export default function CreateNotebookPage() {
 
           <div className="space-y-2">
             <label className="block text-xl font-black uppercase font-headline-md">Hours Per Day</label>
-            <input type="number" step="0.5" min="0.5" name="hoursPerDay" defaultValue="2" required className="w-full border-4 border-black-border p-3 text-lg font-bold outline-none focus:ring-4 ring-primary" />
+            <input type="number" step="0.5" min="0.5" max="8" name="hoursPerDay" defaultValue="2" required className="w-full border-4 border-black-border p-3 text-lg font-bold outline-none focus:ring-4 ring-primary" />
           </div>
 
           <div className="space-y-2">
