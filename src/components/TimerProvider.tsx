@@ -45,6 +45,7 @@ export function TimerProvider({ children }: { children: React.ReactNode }) {
   const [spokenAlert, setSpokenAlert] = useState(true);
 
   const lastTickRef = useRef<number>(0);
+  const completedFiredRef = useRef<boolean>(false);
   const audioElRef = useRef<HTMLAudioElement | null>(null);
   const synthRef = useRef<{ setVolume: (v: number) => void; stop: () => void } | null>(null);
 
@@ -61,6 +62,7 @@ export function TimerProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const switchPreset = useCallback((minutes: number, type: SessionType) => {
+    completedFiredRef.current = false;
     setIsActive(false);
     setSessionType(type);
     const secs = minutes * 60;
@@ -71,6 +73,7 @@ export function TimerProvider({ children }: { children: React.ReactNode }) {
   const toggleTimer = useCallback(() => {
     setIsActive((prev) => {
       if (!prev) {
+        completedFiredRef.current = false;
         lastTickRef.current = Date.now();
       }
       return !prev;
@@ -132,7 +135,14 @@ export function TimerProvider({ children }: { children: React.ReactNode }) {
     }
   }, [ambientVolume, isMuted]);
 
-  // Countdown timer tick + completion side effects inside interval callback
+  // Global event bridge so Spacebar shortcut toggles timer cleanly
+  useEffect(() => {
+    const onToggleEvent = () => toggleTimer();
+    window.addEventListener("inkquest:toggle-timer", onToggleEvent);
+    return () => window.removeEventListener("inkquest:toggle-timer", onToggleEvent);
+  }, [toggleTimer]);
+
+  // Drift-free pure countdown tick (never performs side effects inside setState updater)
   useEffect(() => {
     if (!isActive) return;
 
@@ -142,34 +152,34 @@ export function TimerProvider({ children }: { children: React.ReactNode }) {
       const delta = Math.floor((now - lastTickRef.current) / 1000);
       if (delta <= 0) return;
 
-      lastTickRef.current = now;
-      setTimeLeft((prev) => {
-        const next = prev - delta;
-        if (next <= 0) {
-          window.clearInterval(interval);
-          setIsActive(false);
-          if (!isMuted) {
-            playCompletionAlert(sessionType, spokenAlert);
-          }
-          void fetch("/api/pomodoro", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              durationMinutes: Math.round(initialTime / 60),
-              mode: sessionType,
-              completed: true,
-            }),
-          }).catch(console.error);
-          return 0;
-        }
-        return next;
-      });
-    }, 500);
+      lastTickRef.current += delta * 1000;
+      setTimeLeft((prev) => Math.max(0, prev - delta));
+    }, 250);
 
     return () => {
       window.clearInterval(interval);
     };
-  }, [isActive, initialTime, sessionType, isMuted, spokenAlert]);
+  }, [isActive]);
+
+  // Guarded completion effect outside updater so React StrictMode double-invocations never double-log sessions
+  useEffect(() => {
+    if (!isActive || timeLeft > 0 || completedFiredRef.current) return;
+    completedFiredRef.current = true;
+    const raf = window.requestAnimationFrame(() => setIsActive(false));
+    if (!isMuted) {
+      playCompletionAlert(sessionType, spokenAlert);
+    }
+    void fetch("/api/pomodoro", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        durationMinutes: Math.round(initialTime / 60),
+        mode: sessionType,
+        completed: true,
+      }),
+    }).catch(console.error);
+    return () => window.cancelAnimationFrame(raf);
+  }, [isActive, timeLeft, initialTime, sessionType, isMuted, spokenAlert]);
 
   return (
     <TimerContext.Provider

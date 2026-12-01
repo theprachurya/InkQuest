@@ -24,12 +24,18 @@ export default function QuestLayout({ children }: { children: React.ReactNode })
       </div>
 
       {/* Tabs */}
-      <div className="flex gap-4 mb-6 shrink-0">
+      <div className="flex flex-wrap gap-3 mb-6 shrink-0">
         <Link 
           href={`/notebooks/${questId}`}
           className={`px-4 py-2 font-headline-md text-headline-md uppercase border-4 border-black-border -skew-x-2 transition-transform ${pathname === `/notebooks/${questId}` ? 'bg-primary text-on-primary brutal-shadow translate-x-[-2px] translate-y-[-2px]' : 'bg-surface hover:bg-surface-variant'}`}
         >
           Plan & Video Recs
+        </Link>
+        <Link 
+          href={`/notebooks/${questId}/flashcards`}
+          className={`px-4 py-2 font-headline-md text-headline-md uppercase border-4 border-black-border -skew-x-2 transition-transform ${pathname === `/notebooks/${questId}/flashcards` ? 'bg-primary text-on-primary brutal-shadow translate-x-[-2px] translate-y-[-2px]' : 'bg-surface hover:bg-surface-variant'}`}
+        >
+          Flashcards (SM-2)
         </Link>
         <Link 
           href={`/notebooks/${questId}/qa`}

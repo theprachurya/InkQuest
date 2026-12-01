@@ -3,6 +3,7 @@
 import { useState, useEffect } from "react";
 
 import { Panel } from "@/components/comic/Panel";
+import { getLocalPastDays } from "@/lib/dates";
 
 interface StreaksStats {
   wellnessScore: number;
@@ -34,12 +35,8 @@ export default function StreaksPage() {
     fetchStats();
   }, []);
 
-  // Generate simple 28-day grid for the heatmap
-  const pastDays = Array.from({ length: 28 }).map((_, i) => {
-    const d = new Date();
-    d.setDate(d.getDate() - (27 - i));
-    return d.toISOString().split("T")[0];
-  });
+  // Generate local calendar 28-day grid for the heatmap
+  const pastDays = getLocalPastDays(28);
 
   return (
     <div className="min-h-[calc(100vh-100px)] p-8 relative flex flex-col items-center">

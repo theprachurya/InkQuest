@@ -56,6 +56,7 @@ export interface NotebookRecord {
   generatedGuide?: string;
   generatedSchedule?: ScheduleMap | string;
   resources?: string;
+  sourceNotes?: string;
   completedBlocks?: string[];
   createdAt?: string | Date;
 }

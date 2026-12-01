@@ -26,6 +26,27 @@ export default function QaPage() {
   };
 
   useEffect(() => {
+    let ignore = false;
+    async function loadHistory() {
+      try {
+        const res = await fetch(`/api/qa?notebookId=${encodeURIComponent(questId)}`);
+        if (res.ok && !ignore) {
+          const data = (await res.json()) as { messages?: Message[] };
+          if (Array.isArray(data.messages)) {
+            setMessages(data.messages);
+          }
+        }
+      } catch (err) {
+        console.error("Failed to load QA history:", err);
+      }
+    }
+    void loadHistory();
+    return () => {
+      ignore = true;
+    };
+  }, [questId]);
+
+  useEffect(() => {
     scrollToBottom();
   }, [messages]);
 
@@ -168,7 +189,13 @@ export default function QaPage() {
             type="text"
             value={inputValue}
             onChange={(e) => setInputValue(e.target.value)}
-            placeholder="Ask your AI mentor a question about your study plan or subjects..."
+            onKeyDown={(e) => {
+              if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
+                e.preventDefault();
+                e.currentTarget.form?.requestSubmit();
+              }
+            }}
+            placeholder="Ask your AI mentor a question about your study plan or notes... (Cmd+Enter)"
             disabled={isGenerating}
             className="flex-1 border-4 border-black-border p-3 font-body-md text-lg outline-none focus:ring-4 ring-pow disabled:opacity-50"
           />

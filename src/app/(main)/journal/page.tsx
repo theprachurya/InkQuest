@@ -18,6 +18,7 @@ export default function JournalPage() {
   const [moodRating, setMoodRating] = useState(3);
   const [entries, setEntries] = useState<JournalEntryItem[]>([]);
   const [loading, setLoading] = useState(false);
+  const [errorMsg, setErrorMsg] = useState("");
 
   useEffect(() => {
     fetchEntries();
@@ -39,6 +40,7 @@ export default function JournalPage() {
     e.preventDefault();
     if (!content.trim()) return;
     setLoading(true);
+    setErrorMsg("");
 
     try {
       const res = await fetch("/api/journal", {
@@ -51,10 +53,10 @@ export default function JournalPage() {
         setMoodRating(3);
         fetchEntries();
       } else {
-        alert("Failed to save journal");
+        setErrorMsg("Failed to save journal entry. Please sign in and retry.");
       }
     } catch {
-      alert("Error saving journal");
+      setErrorMsg("Network error saving journal entry.");
     } finally {
       setLoading(false);
     }
@@ -81,7 +83,7 @@ export default function JournalPage() {
                     key={rating}
                     type="button"
                     onClick={() => setMoodRating(rating)}
-                    className={`w-12 h-12 flex items-center justify-center font-black text-2xl border-4 border-[var(--ink)] transition-transform ${moodRating === rating ? 'bg-primary text-white scale-110 shadow-[4px_4px_0px_0px_var(--ink)]' : 'bg-white hover:bg-gray-100'}`}
+                    className={`w-12 h-12 flex items-center justify-center font-black text-2xl border-4 border-[var(--ink)] transition-transform ${moodRating === rating ? 'bg-primary text-white scale-110 shadow-[4px_4px_0px_0px_var(--ink)]' : 'bg-surface hover:bg-surface-variant'}`}
                   >
                     {rating}
                   </button>
@@ -100,6 +102,12 @@ export default function JournalPage() {
                 className="w-full border-4 border-[var(--ink)] p-3 text-lg font-bold outline-none focus:ring-4 ring-[var(--combo)] resize-none"
               />
             </div>
+
+            {errorMsg && (
+              <div className="border-4 border-[var(--ink)] bg-pow text-white p-3 font-label-mono text-xs uppercase font-bold">
+                {errorMsg}
+              </div>
+            )}
 
             <div className="flex justify-end">
               <StickerButton type="submit" color="var(--primary)" disabled={loading}>
@@ -121,7 +129,7 @@ export default function JournalPage() {
                 <div className="absolute -top-4 -right-4 w-12 h-12 bg-secondary border-4 border-[var(--ink)] rounded-full flex items-center justify-center font-black text-white text-xl shadow-[4px_4px_0px_0px_var(--ink)] transform rotate-12">
                   {entry.moodRating}
                 </div>
-                <div className="font-bold text-gray-500 mb-2">
+                <div className="font-bold text-on-surface-variant mb-2">
                   {new Date(entry.createdAt).toLocaleString()}
                 </div>
                 <div className="text-lg font-bold whitespace-pre-wrap">{entry.content}</div>

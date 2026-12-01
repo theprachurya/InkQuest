@@ -8,6 +8,7 @@ export function TopNavBar() {
 
   const links = [
     { href: "/notebooks", label: "Plans", icon: "menu_book" },
+    { href: "/mindmap", label: "Mind Map", icon: "account_tree" },
     { href: "/pomodoro", label: "Focus", icon: "timer" },
     { href: "/journal", label: "Log", icon: "import_contacts" },
     { href: "/streaks", label: "Analytics", icon: "monitoring" },
@@ -18,7 +19,7 @@ export function TopNavBar() {
     <header className="sticky top-0 z-50 w-full bg-surface-container border-b-4 border-on-background shadow-[0px_4px_0px_0px_rgba(28,27,27,1)] flex items-center justify-between px-6 py-3">
       {/* Brand */}
       <Link href="/" className="flex items-center gap-2">
-        <div className="font-display-xl text-3xl text-primary -skew-x-4">STUDY PLANNER</div>
+        <div className="font-display-xl text-3xl text-primary -skew-x-4">INKQUEST</div>
       </Link>
 
       {/* Desktop Nav */}

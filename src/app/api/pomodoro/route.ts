@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth/next";
 import { authOptions } from "@/lib/auth";
 import clientPromise from "@/lib/db";
+import { toLocalYyyyMmDd } from "@/lib/dates";
 
 interface PomodoroRecord {
   _id?: string;
@@ -60,7 +61,7 @@ export async function POST(req: NextRequest) {
     });
 
     if ((data.completed ?? true) && sessionMode === "focus") {
-      const today = new Date().toISOString().split("T")[0];
+      const today = toLocalYyyyMmDd(new Date());
 
       await db.collection<StudyEventRecord>("studyEvents").insertOne({
         userId,

@@ -8,7 +8,7 @@ export default function Home() {
         <div className="flex justify-between items-center px-8 py-4">
           <div className="flex items-center gap-4">
             <Link href="/" className="font-headline-lg text-headline-lg italic uppercase text-primary -rotate-2 hover:-rotate-1 hover:scale-105 transition-transform active:translate-x-1 active:translate-y-1 active:shadow-none">
-              STUDY PLANNER
+              INKQUEST
             </Link>
           </div>
           <nav className="hidden md:flex gap-6 items-center">
@@ -104,18 +104,18 @@ export default function Home() {
       </main>
 
       {/* Footer */}
-      <footer className="w-full border-t-4 border-on-surface mt-auto bg-[url('https://www.transparenttextures.com/patterns/halftone-dots.png')] bg-surface-container-highest z-50">
+      <footer className="w-full border-t-4 border-on-surface mt-auto halftone-bg bg-surface-container-highest z-50">
         <div className="w-full py-8 px-8 flex flex-col md:flex-row justify-between items-center gap-4">
           <div className="font-headline-md text-headline-md text-primary hover:text-primary hover:italic transition-colors duration-200">
-            STUDY PLANNER
+            INKQUEST
           </div>
           <div className="flex gap-6 items-center">
-            <Link href="#" className="font-label-mono text-label-mono text-on-surface-variant hover:text-primary hover:italic transition-colors duration-200">Privacy Scroll</Link>
-            <Link href="#" className="font-label-mono text-label-mono text-on-surface-variant hover:text-primary hover:italic transition-colors duration-200">Terms of Engagement</Link>
-            <Link href="#" className="font-label-mono text-label-mono text-on-surface-variant hover:text-primary hover:italic transition-colors duration-200">Support Guild</Link>
+            <Link href="/notebooks" className="font-label-mono text-label-mono text-on-surface-variant hover:text-primary hover:italic transition-colors duration-200">Study Plans</Link>
+            <Link href="/mindmap" className="font-label-mono text-label-mono text-on-surface-variant hover:text-primary hover:italic transition-colors duration-200">Mind Map</Link>
+            <Link href="/pomodoro" className="font-label-mono text-label-mono text-on-surface-variant hover:text-primary hover:italic transition-colors duration-200">Focus Lab</Link>
           </div>
           <div className="font-label-mono text-label-mono text-on-surface">
-            © 2024 STUDY PLANNER - MAXIMIZE YOUR POTENTIAL
+            © 2026 INKQUEST — KINETIC AI STUDY OS
           </div>
         </div>
       </footer>

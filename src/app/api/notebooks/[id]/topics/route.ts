@@ -4,6 +4,7 @@ import { authOptions } from "@/lib/auth";
 import clientPromise, { buildNotebookIdQuery } from "@/lib/db";
 import { generateContent, isGeminiConfigured } from "@/lib/gemini";
 import type { NotebookRecord } from "@/lib/planner";
+import { mergeTopicsIntoNotebook } from "@/lib/topics";
 
 export async function GET(
   _req: NextRequest,
@@ -81,5 +82,62 @@ Keep it concise, clear, and structured. Do not include markdown code block ticks
   } catch (err) {
     console.error("Topics/Mindmap GET Error:", err);
     return NextResponse.json({ error: "Failed to fetch topics" }, { status: 500 });
+  }
+}
+
+export async function POST(
+  req: NextRequest,
+  { params }: { params: Promise<{ id: string }> },
+) {
+  const session = await getServerSession(authOptions);
+  if (!session || !session.user) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+
+  const userId = session.user.id || session.user.email || "";
+  const { id } = await params;
+
+  try {
+    const body = (await req.json()) as {
+      sourceTopics?: string[];
+      targetTopic?: string;
+    };
+
+    const sourceTopics = Array.isArray(body.sourceTopics) ? body.sourceTopics : [];
+    const targetTopic = String(body.targetTopic || "").trim();
+    if (sourceTopics.length < 2 || !targetTopic) {
+      return NextResponse.json(
+        { error: "Select at least 2 topics and provide a canonical target name." },
+        { status: 400 },
+      );
+    }
+
+    const client = await clientPromise;
+    const notebooks = client.db().collection<NotebookRecord>("notebooks");
+    const notebook = await notebooks.findOne(buildNotebookIdQuery(userId, id));
+
+    if (!notebook) {
+      return NextResponse.json({ error: "Notebook not found" }, { status: 404 });
+    }
+
+    const merged = mergeTopicsIntoNotebook(notebook, sourceTopics, targetTopic);
+
+    await notebooks.updateOne(buildNotebookIdQuery(userId, id), {
+      $set: {
+        subjects: merged.subjects,
+        topicsBySubject: merged.topicsBySubject,
+        generatedSchedule: merged.generatedSchedule,
+      },
+    });
+
+    return NextResponse.json({
+      ok: true,
+      topics: merged.subjects,
+      markdown: merged.markdown,
+    });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : "Failed to merge topics";
+    console.error("Topics/Mindmap POST Error:", err);
+    return NextResponse.json({ error: message }, { status: 500 });
   }
 }

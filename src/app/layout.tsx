@@ -22,19 +22,19 @@ const fontJetBrainsMono = JetBrains_Mono({
 
 export const metadata: Metadata = {
   metadataBase: new URL(process.env.NEXTAUTH_URL ?? "http://localhost:3000"),
-  title: "Study Quest | Level Up Your Learning",
-  description: "A loud, kinetic study planner built for the next generation of scholars. Track pomodoros, visualize your mind maps, and conquer your study quests.",
+  title: "InkQuest | Kinetic AI Study Planner & Flashcard Studio",
+  description: "A loud, kinetic AI study planner built for the next generation of scholars. Generate adaptive schedules, spaced-repetition flashcards, interactive mind maps, and deep focus sessions.",
   openGraph: {
-    title: "Study Quest | Level Up Your Learning",
-    description: "A loud, kinetic study planner built for the next generation of scholars.",
-    url: "https://studyquest.app",
-    siteName: "Study Quest",
+    title: "InkQuest | Kinetic AI Study Planner & Flashcard Studio",
+    description: "Adaptive schedules, SM-2 spaced-repetition flashcards, interactive mind maps, and Pomodoro focus rituals.",
+    url: "https://github.com/theprachurya/InkQuest",
+    siteName: "InkQuest",
     images: [
       {
-        url: "/og-image.png",
+        url: "/og-image.svg",
         width: 1200,
         height: 630,
-        alt: "Study Quest Hero Banner",
+        alt: "InkQuest Hero Banner",
       },
     ],
     locale: "en_US",
@@ -42,9 +42,9 @@ export const metadata: Metadata = {
   },
   twitter: {
     card: "summary_large_image",
-    title: "Study Quest | Level Up Your Learning",
-    description: "A loud, kinetic study planner built for the next generation of scholars.",
-    images: ["/og-image.png"],
+    title: "InkQuest | Kinetic AI Study Planner & Flashcard Studio",
+    description: "Adaptive schedules, SM-2 spaced-repetition flashcards, interactive mind maps, and Pomodoro focus rituals.",
+    images: ["/og-image.svg"],
   },
 };
 

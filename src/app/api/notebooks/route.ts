@@ -27,6 +27,7 @@ const CreateNotebookSchema = z.object({
   offDays: z.array(z.enum(["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"])).default([]),
   classSchedule: z.string().optional(),
   learningGoal: z.string().optional(),
+  sourceNotes: z.string().max(12000, "Notes must be 12,000 characters or less").optional(),
   subjectDifficulties: z.record(z.string(), z.string()).optional(),
   subjectPriorities: z.record(z.string(), z.enum(["low", "medium", "high"])).optional(),
   subjectExamDates: z.record(z.string(), z.string()).optional(),
@@ -116,7 +117,8 @@ export async function POST(req: NextRequest) {
         `Topics and Chapters: ${JSON.stringify(data.topicsBySubject || {})}\n` +
         `Hours/day: ${data.hoursPerDay}\n` +
         `Off-days: ${data.offDays.join(", ")}\n` +
-        `Learning goal: ${data.learningGoal || ""}\n\n` +
+        `Learning goal: ${data.learningGoal || ""}\n` +
+        (data.sourceNotes ? `Syllabus / Source Notes:\n${data.sourceNotes.slice(0, 3000)}\n\n` : "\n") +
         "Output strictly the JSON object with the three keys described.";
 
       try {
@@ -163,6 +165,7 @@ export async function POST(req: NextRequest) {
       subjectExamDates: data.subjectExamDates || {},
       topicsBySubject: data.topicsBySubject || {},
       learningGoal: data.learningGoal || "",
+      sourceNotes: data.sourceNotes || "",
       status: "active",
       generatedGuide: guideText,
       generatedSchedule: scheduleObj,

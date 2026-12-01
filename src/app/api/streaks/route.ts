@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { getServerSession } from "next-auth/next";
 import { authOptions } from "@/lib/auth";
 import clientPromise from "@/lib/db";
+import { toLocalYyyyMmDd } from "@/lib/dates";
 
 interface PomodoroDoc {
   _id?: string;
@@ -52,7 +53,7 @@ export async function GET() {
 
     const startOf28DaysAgo = new Date();
     startOf28DaysAgo.setDate(startOf28DaysAgo.getDate() - 28);
-    const startStr = startOf28DaysAgo.toISOString().split("T")[0];
+    const startStr = toLocalYyyyMmDd(startOf28DaysAgo);
 
     const pastEvents = await db
       .collection<StudyEventDoc>("studyEvents")

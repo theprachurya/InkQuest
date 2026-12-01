@@ -34,6 +34,7 @@ export default function MindMapPage() {
   const [selectedTopics, setSelectedTopics] = useState<string[]>([]);
   const [canonicalName, setCanonicalName] = useState("");
   const [merging, setMerging] = useState(false);
+  const [mergeError, setMergeError] = useState("");
 
   // Fetch all user notebooks
   useEffect(() => {
@@ -89,6 +90,7 @@ export default function MindMapPage() {
   const handleMergeTopics = async () => {
     if (selectedTopics.length < 2 || !canonicalName.trim()) return;
     setMerging(true);
+    setMergeError("");
     try {
       const res = await fetch(`/api/notebooks/${selectedNotebookId}/topics`, {
         method: "POST",
@@ -112,11 +114,11 @@ export default function MindMapPage() {
         }
       } else {
         const errData = await res.json();
-        alert(errData.error || "Failed to merge topics");
+        setMergeError(errData.error || "Failed to merge topics");
       }
     } catch (err) {
       console.error(err);
-      alert("Error merging topics");
+      setMergeError("Network error while merging topics");
     } finally {
       setMerging(false);
     }
@@ -245,6 +247,12 @@ export default function MindMapPage() {
                   className="w-full bg-white border-2 border-black-border p-2 font-body-md font-bold focus:outline-none focus:border-primary"
                   placeholder="e.g. Calculus Foundations"
                 />
+              </div>
+            )}
+
+            {mergeError && (
+              <div className="mb-4 border-4 border-black-border bg-pow text-white p-2 font-label-mono text-xs uppercase font-bold">
+                {mergeError}
               </div>
             )}
 

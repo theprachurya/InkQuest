@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Panel } from "@/components/comic/Panel";
+import { toLocalYyyyMmDd } from "@/lib/dates";
 
 interface SubjectEntry {
   name: string;
@@ -23,6 +24,7 @@ const emptySubject = (): SubjectEntry => ({
 export default function CreateNotebookPage() {
   const router = useRouter();
   const [loading, setLoading] = useState(false);
+  const [errorMsg, setErrorMsg] = useState("");
   const [subjects, setSubjects] = useState<SubjectEntry[]>([emptySubject()]);
 
   const addSubject = () => setSubjects([...subjects, emptySubject()]);
@@ -41,10 +43,11 @@ export default function CreateNotebookPage() {
   async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setLoading(true);
+    setErrorMsg("");
 
     const validSubjects = subjects.filter((s) => s.name.trim() !== "");
     if (validSubjects.length === 0) {
-      alert("Please add at least one subject.");
+      setErrorMsg("Please add at least one subject before creating your plan.");
       setLoading(false);
       return;
     }
@@ -88,6 +91,7 @@ export default function CreateNotebookPage() {
       hoursPerDay: parseFloat((formData.get("hoursPerDay") as string) || "2"),
       offDays: Array.from(formData.getAll("offDays")) as string[],
       learningGoal: (formData.get("learningGoal") as string) || "",
+      sourceNotes: (formData.get("sourceNotes") as string) || "",
     };
 
     try {
@@ -102,10 +106,10 @@ export default function CreateNotebookPage() {
         router.push(`/notebooks/${json.notebookId}`);
       } else {
         const err = await res.json();
-        alert(err.error || "Failed to create notebook");
+        setErrorMsg(err.error || "Failed to create notebook.");
       }
     } catch {
-      alert("Error creating notebook.");
+      setErrorMsg("Network error creating study plan. Please try again.");
     } finally {
       setLoading(false);
     }
@@ -196,7 +200,7 @@ export default function CreateNotebookPage() {
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
             <div className="space-y-2">
               <label className="block text-xl font-black uppercase font-headline-md">Start Date</label>
-              <input type="date" name="startDate" required min={new Date().toISOString().split('T')[0]} className="w-full border-4 border-black-border p-3 text-lg font-bold outline-none focus:ring-4 ring-primary" />
+              <input type="date" name="startDate" required min={toLocalYyyyMmDd(new Date())} className="w-full border-4 border-black-border p-3 text-lg font-bold outline-none focus:ring-4 ring-primary" />
             </div>
             <div className="space-y-2">
               <label className="block text-xl font-black uppercase font-headline-md">End Date</label>
@@ -225,6 +229,24 @@ export default function CreateNotebookPage() {
             <label className="block text-xl font-black uppercase font-headline-md">Learning Goal</label>
             <textarea name="learningGoal" rows={2} placeholder="What do you want to achieve?" className="w-full border-4 border-black-border p-3 text-lg font-bold outline-none focus:ring-4 ring-primary" />
           </div>
+
+          <div className="space-y-2">
+            <label className="block text-xl font-black uppercase font-headline-md">
+              Syllabus / Study Notes Context <span className="text-sm font-label-mono text-on-surface-variant">(Optional — feeds AI Tutor &amp; Flashcards)</span>
+            </label>
+            <textarea
+              name="sourceNotes"
+              rows={4}
+              placeholder="Paste key syllabus bullets or Key Term: Definition lines to generate grounded flashcards and mentor answers..."
+              className="w-full border-4 border-black-border p-3 text-base font-bold outline-none focus:ring-4 ring-primary"
+            />
+          </div>
+
+          {errorMsg && (
+            <div className="border-4 border-black-border bg-pow text-white p-3 font-label-mono text-sm font-bold uppercase">
+              {errorMsg}
+            </div>
+          )}
 
           <div className="pt-4 flex justify-end">
             <button type="submit" disabled={loading} className="sticker-hover bg-primary text-white font-headline-md text-xl py-4 px-8 border-4 border-black-border brutal-shadow uppercase -skew-x-2 flex items-center gap-2 disabled:opacity-50">
