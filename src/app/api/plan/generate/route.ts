@@ -1,23 +1,15 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth/next";
 import { authOptions } from "@/lib/auth";
-import clientPromise, { ObjectId } from "@/lib/db";
-import { generateContent } from "@/lib/gemini";
-
-// Helper to extract JSON from text
-function extractJsonFromText(text: string) {
-  if (!text) return null;
-  try {
-    return JSON.parse(text);
-  } catch (e) {}
-  const match = text.match(/(\{[\s\S]*\}|\[[\s\S]*\])/);
-  if (match) {
-    try {
-      return JSON.parse(match[1]);
-    } catch (e) {}
-  }
-  return null;
-}
+import clientPromise, { buildNotebookIdQuery } from "@/lib/db";
+import { generateContent, isGeminiConfigured } from "@/lib/gemini";
+import {
+  buildFallbackSchedule,
+  extractJsonFromText,
+  isValidScheduleMap,
+  normalizeSchedule,
+  type NotebookRecord,
+} from "@/lib/planner";
 
 export async function POST(req: NextRequest) {
   const session = await getServerSession(authOptions);
@@ -25,30 +17,40 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  const userId = (session.user as any).id || session.user.email;
+  const userId = session.user.id || session.user.email || "";
 
   try {
-    const { notebookId } = await req.json();
+    const { notebookId } = (await req.json()) as { notebookId?: string };
     if (!notebookId) {
       return NextResponse.json({ error: "notebookId required" }, { status: 400 });
     }
 
     const client = await clientPromise;
-    const db = client.db();
-
-    let query: any = { userId, _id: notebookId };
-    try {
-      if (ObjectId.isValid(notebookId)) {
-        query = { userId, $or: [{ _id: notebookId }, { _id: new ObjectId(notebookId) }] };
-      }
-    } catch (e) {}
-
-    const notebook = await db.collection("notebooks").findOne(query);
+    const notebooks = client.db().collection<NotebookRecord>("notebooks");
+    const notebook = await notebooks.findOne(buildNotebookIdQuery(userId, notebookId));
     if (!notebook) {
       return NextResponse.json({ error: "Notebook not found" }, { status: 404 });
     }
 
-    const systemInstruction = `You are an expert study planner. Generate a comprehensive study guide and daily schedule based on the user's subjects and difficulty settings.
+    const plannerInput = {
+      title: notebook.title,
+      startDate: notebook.startDate,
+      endDate: notebook.endDate,
+      hoursPerDay: notebook.hoursPerDay || 2,
+      offDays: notebook.offDays || [],
+      subjectDifficulties: notebook.difficulty,
+      subjectPriorities: notebook.subjectPriorities,
+      subjectExamDates: notebook.subjectExamDates,
+      topicsBySubject: notebook.topicsBySubject,
+      learningGoal: notebook.learningGoal,
+    };
+
+    let guide = notebook.generatedGuide || "";
+    let resources = notebook.resources || "";
+    let schedule = null;
+
+    if (isGeminiConfigured()) {
+      const systemInstruction = `You are an expert study planner. Generate a comprehensive study guide and daily schedule based on the user's subjects and difficulty settings.
 Allocate more time and focus to 'hard' subjects, moderate to 'medium', and less to 'easy'.
 Respond ONLY with a valid JSON object matching this structure:
 {
@@ -66,7 +68,7 @@ Respond ONLY with a valid JSON object matching this structure:
   }
 }`;
 
-    const prompt = `Create a study plan for the following:
+      const prompt = `Create a study plan for the following:
 Title: ${notebook.title}
 Subjects: ${(notebook.subjects || []).join(", ")}
 Start Date: ${notebook.startDate}
@@ -76,34 +78,39 @@ Off Days: ${(notebook.offDays || []).join(", ") || "None"}
 Difficulty Settings: ${JSON.stringify(notebook.difficulty || {})}
 Goal: ${notebook.learningGoal || "General study"}`;
 
-    const rawResponse = await generateContent(prompt, systemInstruction);
-    
-    // Attempt to extract JSON
-    const parsedData = extractJsonFromText(rawResponse);
-    
-    if (parsedData) {
-      // Store successful JSON
-      await db.collection("notebooks").updateOne(
-        { _id: notebook._id },
-        { 
-          $set: { 
-            generatedGuide: parsedData.learning_guide,
-            generatedSchedule: parsedData.schedule,
-            resources: parsedData.resources
-          } 
+      try {
+        const rawResponse = await generateContent(prompt, systemInstruction);
+        const parsedData = extractJsonFromText(rawResponse);
+        if (parsedData && isValidScheduleMap(parsedData.schedule)) {
+          guide = typeof parsedData.learning_guide === "string" ? parsedData.learning_guide : guide;
+          resources = typeof parsedData.resources === "string" ? parsedData.resources : resources;
+          schedule = normalizeSchedule(parsedData.schedule, plannerInput, notebook.subjects || []);
         }
-      );
-      
-      return NextResponse.json({ ok: true, schedule: parsedData.schedule, guide: parsedData.learning_guide });
-    } else {
-      await db.collection("notebooks").updateOne(
-        { _id: notebook._id },
-        { $set: { generatedSchedule: rawResponse } }
-      );
-      return NextResponse.json({ ok: false, error: "Failed to parse JSON", needsRepair: true });
+      } catch (err) {
+        console.error("Gemini plan generation failed, falling back:", err);
+      }
     }
 
-  } catch (err: any) {
+    if (!schedule) {
+      schedule = buildFallbackSchedule(plannerInput, notebook.subjects || []);
+      guide =
+        guide ||
+        "A balanced fallback plan using your available days, subject priorities, exam dates, and topic list.";
+    }
+
+    await notebooks.updateOne(
+      { _id: notebook._id },
+      {
+        $set: {
+          generatedGuide: guide,
+          generatedSchedule: schedule,
+          resources,
+        },
+      },
+    );
+
+    return NextResponse.json({ ok: true, schedule, guide });
+  } catch (err) {
     console.error("Generate plan error:", err);
     return NextResponse.json({ error: "Failed to generate plan" }, { status: 500 });
   }

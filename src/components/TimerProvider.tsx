@@ -1,6 +1,12 @@
 "use client";
 
-import React, { createContext, useContext, useState, useEffect, useRef } from "react";
+import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
+import {
+  AMBIENT_TRACKS,
+  playCompletionAlert,
+  startProceduralNoise,
+  type AmbientTrackId,
+} from "@/lib/ambient";
 
 type SessionType = "focus" | "break";
 
@@ -9,12 +15,20 @@ interface TimerContextType {
   timeLeft: number;
   sessionType: SessionType;
   initialTime: number;
+  ambientTrack: AmbientTrackId;
+  ambientVolume: number;
+  isMuted: boolean;
+  spokenAlert: boolean;
   setIsActive: (val: boolean) => void;
   setTimeLeft: (val: number | ((prev: number) => number)) => void;
   setSessionType: (val: SessionType) => void;
   setInitialTime: (val: number) => void;
   switchPreset: (minutes: number, type: SessionType) => void;
   toggleTimer: () => void;
+  selectAmbientTrack: (track: AmbientTrackId) => void;
+  setAmbientVolume: (vol: number) => void;
+  toggleMuted: () => void;
+  setSpokenAlert: (enabled: boolean) => void;
 }
 
 const TimerContext = createContext<TimerContextType | undefined>(undefined);
@@ -24,53 +38,138 @@ export function TimerProvider({ children }: { children: React.ReactNode }) {
   const [initialTime, setInitialTime] = useState(25 * 60);
   const [timeLeft, setTimeLeft] = useState(25 * 60);
   const [isActive, setIsActive] = useState(false);
-  const lastTick = useRef<number>(Date.now());
 
-  const switchPreset = (minutes: number, type: SessionType) => {
+  const [ambientTrack, setAmbientTrack] = useState<AmbientTrackId>("off");
+  const [ambientVolume, setAmbientVolumeState] = useState(0.5);
+  const [isMuted, setIsMuted] = useState(false);
+  const [spokenAlert, setSpokenAlert] = useState(true);
+
+  const lastTickRef = useRef<number>(0);
+  const audioElRef = useRef<HTMLAudioElement | null>(null);
+  const synthRef = useRef<{ setVolume: (v: number) => void; stop: () => void } | null>(null);
+
+  const stopAllAudio = useCallback(() => {
+    if (audioElRef.current) {
+      audioElRef.current.pause();
+      audioElRef.current.src = "";
+      audioElRef.current = null;
+    }
+    if (synthRef.current) {
+      synthRef.current.stop();
+      synthRef.current = null;
+    }
+  }, []);
+
+  const switchPreset = useCallback((minutes: number, type: SessionType) => {
     setIsActive(false);
     setSessionType(type);
     const secs = minutes * 60;
     setInitialTime(secs);
     setTimeLeft(secs);
-  };
+  }, []);
 
-  const toggleTimer = () => {
-    if (!isActive) {
-      lastTick.current = Date.now();
-    }
-    setIsActive(!isActive);
-  };
+  const toggleTimer = useCallback(() => {
+    setIsActive((prev) => {
+      if (!prev) {
+        lastTickRef.current = Date.now();
+      }
+      return !prev;
+    });
+  }, []);
 
+  const selectAmbientTrack = useCallback(
+    (track: AmbientTrackId) => {
+      setAmbientTrack((prev) => (prev === track ? "off" : track));
+    },
+    [],
+  );
+
+  const setAmbientVolume = useCallback((vol: number) => {
+    const clamped = Math.max(0, Math.min(1, vol));
+    setAmbientVolumeState(clamped);
+  }, []);
+
+  const toggleMuted = useCallback(() => {
+    setIsMuted((prev) => !prev);
+  }, []);
+
+  // Manage ambient audio playback cleanly across route changes
   useEffect(() => {
-    let interval: NodeJS.Timeout;
-    if (isActive && timeLeft > 0) {
-      interval = setInterval(() => {
-        const now = Date.now();
-        const delta = Math.floor((now - lastTick.current) / 1000);
-        if (delta > 0) {
-          setTimeLeft((time) => {
-            const next = time - delta;
-            return next > 0 ? next : 0;
-          });
-          lastTick.current = now;
-        }
-      }, 1000);
-    } else if (timeLeft === 0 && isActive) {
-      setIsActive(false);
+    stopAllAudio();
+    if (ambientTrack === "off") return;
 
-      // Save session to backend
-      fetch("/api/pomodoro", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          durationMinutes: initialTime / 60,
-          mode: sessionType,
-          completed: true,
-        }),
-      }).catch(console.error);
+    const effectiveVolume = isMuted ? 0 : ambientVolume;
+
+    if (ambientTrack === "pinknoise" || ambientTrack === "brownnoise") {
+      synthRef.current = startProceduralNoise(ambientTrack, effectiveVolume);
+    } else {
+      const meta = AMBIENT_TRACKS.find((t) => t.id === ambientTrack);
+      if (meta?.src) {
+        const audio = new Audio(meta.src);
+        audio.loop = true;
+        audio.volume = effectiveVolume;
+        audioElRef.current = audio;
+        void audio.play().catch((err) => {
+          console.error("Ambient playback failed:", err);
+        });
+      }
     }
-    return () => clearInterval(interval);
-  }, [isActive, timeLeft, initialTime, sessionType]);
+
+    return () => {
+      stopAllAudio();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ambientTrack, stopAllAudio]);
+
+  // Apply volume/mute updates without restarting playback
+  useEffect(() => {
+    const effectiveVolume = isMuted ? 0 : ambientVolume;
+    if (audioElRef.current) {
+      audioElRef.current.volume = effectiveVolume;
+    }
+    if (synthRef.current) {
+      synthRef.current.setVolume(effectiveVolume);
+    }
+  }, [ambientVolume, isMuted]);
+
+  // Countdown timer tick + completion side effects inside interval callback
+  useEffect(() => {
+    if (!isActive) return;
+
+    lastTickRef.current = Date.now();
+    const interval = window.setInterval(() => {
+      const now = Date.now();
+      const delta = Math.floor((now - lastTickRef.current) / 1000);
+      if (delta <= 0) return;
+
+      lastTickRef.current = now;
+      setTimeLeft((prev) => {
+        const next = prev - delta;
+        if (next <= 0) {
+          window.clearInterval(interval);
+          setIsActive(false);
+          if (!isMuted) {
+            playCompletionAlert(sessionType, spokenAlert);
+          }
+          void fetch("/api/pomodoro", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              durationMinutes: Math.round(initialTime / 60),
+              mode: sessionType,
+              completed: true,
+            }),
+          }).catch(console.error);
+          return 0;
+        }
+        return next;
+      });
+    }, 500);
+
+    return () => {
+      window.clearInterval(interval);
+    };
+  }, [isActive, initialTime, sessionType, isMuted, spokenAlert]);
 
   return (
     <TimerContext.Provider
@@ -79,12 +178,20 @@ export function TimerProvider({ children }: { children: React.ReactNode }) {
         timeLeft,
         sessionType,
         initialTime,
+        ambientTrack,
+        ambientVolume,
+        isMuted,
+        spokenAlert,
         setIsActive,
         setTimeLeft,
         setSessionType,
         setInitialTime,
         switchPreset,
         toggleTimer,
+        selectAmbientTrack,
+        setAmbientVolume,
+        toggleMuted,
+        setSpokenAlert,
       }}
     >
       {children}

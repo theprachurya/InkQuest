@@ -46,10 +46,10 @@ export default function StyleGuide() {
           <p className="text-sm">Speech bubbles for Q&A answers, system notifications, or characters.</p>
           <div className="space-y-4 flex flex-col items-start">
             <SpeechBubble tailPosition="bottom-left">
-              "Hey there! Ready to start studying?"
+              &ldquo;Hey there! Ready to start studying?&rdquo;
             </SpeechBubble>
             <SpeechBubble tailPosition="bottom-right" className="self-end">
-              "Absolutely! Let's get to inking this plan."
+              &ldquo;Absolutely! Let&apos;s get to inking this plan.&rdquo;
             </SpeechBubble>
           </div>
         </Panel>

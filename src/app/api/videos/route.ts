@@ -2,6 +2,15 @@ import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth/next";
 import { authOptions } from "@/lib/auth";
 
+interface YouTubeSearchItem {
+  id: { videoId: string };
+  snippet: {
+    title: string;
+    channelTitle: string;
+    thumbnails: { high: { url: string } };
+  };
+}
+
 export async function GET(req: NextRequest) {
   const session = await getServerSession(authOptions);
   if (!session || !session.user) {
@@ -21,15 +30,17 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ error: "YouTube API key not configured" }, { status: 500 });
     }
 
-    const res = await fetch(`https://www.googleapis.com/youtube/v3/search?part=snippet&q=${encodeURIComponent(topic + " tutorial")}&type=video&maxResults=3&key=${apiKey}`);
-    const data = await res.json();
+    const res = await fetch(
+      `https://www.googleapis.com/youtube/v3/search?part=snippet&q=${encodeURIComponent(topic + " tutorial")}&type=video&maxResults=3&key=${apiKey}`,
+    );
+    const data = (await res.json()) as { error?: unknown; items?: YouTubeSearchItem[] };
 
-    if (data.error) {
-       console.error("YouTube API error:", data.error);
-       return NextResponse.json({ error: "YouTube API error" }, { status: 500 });
+    if (data.error || !Array.isArray(data.items)) {
+      console.error("YouTube API error:", data.error);
+      return NextResponse.json({ error: "YouTube API error" }, { status: 500 });
     }
 
-    const videos = data.items.map((item: any) => ({
+    const videos = data.items.map((item) => ({
       videoId: item.id.videoId,
       title: item.snippet.title,
       channel: item.snippet.channelTitle,
@@ -37,8 +48,9 @@ export async function GET(req: NextRequest) {
     }));
 
     return NextResponse.json({ videos });
-  } catch (error: any) {
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Failed to load videos";
     console.error("Videos GET Error:", error);
-    return NextResponse.json({ error: error.message }, { status: 500 });
+    return NextResponse.json({ error: message }, { status: 500 });
   }
 }

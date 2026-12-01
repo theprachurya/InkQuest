@@ -1,22 +1,15 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth/next";
 import { authOptions } from "@/lib/auth";
-import clientPromise, { ObjectId } from "@/lib/db";
-import { generateContent } from "@/lib/gemini";
-
-function extractJsonFromText(text: string) {
-  if (!text) return null;
-  try {
-    return JSON.parse(text);
-  } catch (e) {}
-  const match = text.match(/(\{[\s\S]*\}|\[[\s\S]*\])/);
-  if (match) {
-    try {
-      return JSON.parse(match[1]);
-    } catch (e) {}
-  }
-  return null;
-}
+import clientPromise, { buildNotebookIdQuery } from "@/lib/db";
+import { generateContent, isGeminiConfigured } from "@/lib/gemini";
+import {
+  buildFallbackSchedule,
+  extractJsonFromText,
+  isValidScheduleMap,
+  normalizeSchedule,
+  type NotebookRecord,
+} from "@/lib/planner";
 
 export async function POST(req: NextRequest) {
   const session = await getServerSession(authOptions);
@@ -24,30 +17,52 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  const userId = (session.user as any).id || session.user.email;
+  const userId = session.user.id || session.user.email || "";
 
   try {
-    const { notebookId } = await req.json();
+    const { notebookId } = (await req.json()) as { notebookId?: string };
     if (!notebookId) {
       return NextResponse.json({ error: "notebookId required" }, { status: 400 });
     }
 
     const client = await clientPromise;
-    const db = client.db();
-
-    let query: any = { userId, _id: notebookId };
-    try {
-      if (ObjectId.isValid(notebookId)) {
-        query = { userId, $or: [{ _id: notebookId }, { _id: new ObjectId(notebookId) }] };
-      }
-    } catch (e) {}
-
-    const notebook = await db.collection("notebooks").findOne(query);
+    const notebooks = client.db().collection<NotebookRecord>("notebooks");
+    const notebook = await notebooks.findOne(buildNotebookIdQuery(userId, notebookId));
     if (!notebook) {
       return NextResponse.json({ error: "Notebook not found" }, { status: 404 });
     }
 
-    const systemInstruction = `You are an expert study planner. Generate a comprehensive study guide and daily schedule based on the user's subjects and difficulty settings.
+    const plannerInput = {
+      title: notebook.title,
+      startDate: notebook.startDate,
+      endDate: notebook.endDate,
+      hoursPerDay: notebook.hoursPerDay || 2,
+      offDays: notebook.offDays || [],
+      subjectDifficulties: notebook.difficulty,
+      subjectPriorities: notebook.subjectPriorities,
+      subjectExamDates: notebook.subjectExamDates,
+      topicsBySubject: notebook.topicsBySubject,
+      learningGoal: notebook.learningGoal,
+    };
+
+    let repairedSchedule = null;
+    let repairedGuide = notebook.generatedGuide || "";
+    let repairedResources = notebook.resources || "";
+
+    // First try local JSON extraction/normalization if stored schedule was raw string
+    if (typeof notebook.generatedSchedule === "string") {
+      const extracted = extractJsonFromText(notebook.generatedSchedule);
+      if (extracted && isValidScheduleMap(extracted.schedule ?? extracted)) {
+        repairedSchedule = normalizeSchedule(
+          extracted.schedule ?? extracted,
+          plannerInput,
+          notebook.subjects || [],
+        );
+      }
+    }
+
+    if (!repairedSchedule && isGeminiConfigured()) {
+      const systemInstruction = `You are an expert study planner. Generate a comprehensive study guide and daily schedule based on the user's subjects and difficulty settings.
 Allocate more time and focus to 'hard' subjects, moderate to 'medium', and less to 'easy'.
 Respond ONLY with a valid JSON object matching this structure:
 {
@@ -65,7 +80,7 @@ Respond ONLY with a valid JSON object matching this structure:
   }
 }`;
 
-    const originalInputs = `Title: ${notebook.title}
+      const originalInputs = `Title: ${notebook.title}
 Subjects: ${(notebook.subjects || []).join(", ")}
 Start Date: ${notebook.startDate}
 End Date: ${notebook.endDate}
@@ -74,40 +89,55 @@ Off Days: ${(notebook.offDays || []).join(", ") || "None"}
 Difficulty Settings: ${JSON.stringify(notebook.difficulty || {})}
 Goal: ${notebook.learningGoal || "General study"}`;
 
-    let prompt = "";
-    if (typeof notebook.generatedSchedule === "string") {
-       prompt = `The following study plan generation resulted in malformed JSON. Please fix it and return a valid JSON object.
-Original Inputs:
-${originalInputs}
+      const prompt =
+        typeof notebook.generatedSchedule === "string"
+          ? `The following study plan generation resulted in malformed JSON. Please fix it and return a valid JSON object.\nOriginal Inputs:\n${originalInputs}\n\nMalformed JSON:\n${notebook.generatedSchedule}`
+          : `Please generate or regenerate the study plan for the following inputs:\n${originalInputs}`;
 
-Malformed JSON:
-${notebook.generatedSchedule}`;
-    } else {
-       prompt = `Please generate or regenerate the study plan for the following inputs:
-${originalInputs}`;
-    }
-
-    const rawResponse = await generateContent(prompt, systemInstruction);
-    const parsedData = extractJsonFromText(rawResponse);
-    
-    if (parsedData) {
-      await db.collection("notebooks").updateOne(
-        { _id: notebook._id },
-        { 
-          $set: { 
-            generatedGuide: parsedData.learning_guide || notebook.generatedGuide,
-            generatedSchedule: parsedData.schedule,
-            resources: parsedData.resources || notebook.resources
-          } 
+      try {
+        const rawResponse = await generateContent(prompt, systemInstruction);
+        const parsedData = extractJsonFromText(rawResponse);
+        if (parsedData && isValidScheduleMap(parsedData.schedule)) {
+          repairedGuide =
+            typeof parsedData.learning_guide === "string"
+              ? parsedData.learning_guide
+              : repairedGuide;
+          repairedResources =
+            typeof parsedData.resources === "string" ? parsedData.resources : repairedResources;
+          repairedSchedule = normalizeSchedule(
+            parsedData.schedule,
+            plannerInput,
+            notebook.subjects || [],
+          );
         }
-      );
-      
-      return NextResponse.json({ ok: true, schedule: parsedData.schedule, guide: parsedData.learning_guide });
-    } else {
-      return NextResponse.json({ ok: false, error: "Failed to repair JSON with AI. Please try again." }, { status: 500 });
+      } catch (err) {
+        console.error("Gemini repair failed, using deterministic schedule:", err);
+      }
     }
 
-  } catch (err: any) {
+    if (!repairedSchedule) {
+      repairedSchedule =
+        typeof notebook.generatedSchedule === "object" && isValidScheduleMap(notebook.generatedSchedule)
+          ? normalizeSchedule(notebook.generatedSchedule, plannerInput, notebook.subjects || [])
+          : buildFallbackSchedule(plannerInput, notebook.subjects || []);
+      repairedGuide =
+        repairedGuide ||
+        "A balanced fallback plan using your available days, subject priorities, exam dates, and topic list.";
+    }
+
+    await notebooks.updateOne(
+      { _id: notebook._id },
+      {
+        $set: {
+          generatedGuide: repairedGuide,
+          generatedSchedule: repairedSchedule,
+          resources: repairedResources,
+        },
+      },
+    );
+
+    return NextResponse.json({ ok: true, schedule: repairedSchedule, guide: repairedGuide });
+  } catch (err) {
     console.error("Repair plan error:", err);
     return NextResponse.json({ error: "Failed to repair plan" }, { status: 500 });
   }

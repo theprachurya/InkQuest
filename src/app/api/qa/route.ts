@@ -1,8 +1,24 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth/next";
 import { authOptions } from "@/lib/auth";
-import clientPromise, { ObjectId } from "@/lib/db";
-import { generateContent } from "@/lib/gemini";
+import clientPromise, { buildNotebookIdQuery } from "@/lib/db";
+import { generateContent, isGeminiConfigured } from "@/lib/gemini";
+import type { NotebookRecord } from "@/lib/planner";
+
+interface QaMessageRecord {
+  _id?: string;
+  notebookId: string;
+  userId: string;
+  role: "user" | "assistant";
+  content: string;
+  citations?: string[];
+  createdAt: Date;
+}
+
+interface TavilyResult {
+  title: string;
+  content: string;
+}
 
 export async function POST(req: NextRequest) {
   const session = await getServerSession(authOptions);
@@ -10,10 +26,14 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  const userId = (session.user as any).id || session.user.email;
+  const userId = session.user.id || session.user.email || "";
 
   try {
-    const { notebookId, message, useWebSearch } = await req.json();
+    const { notebookId, message, useWebSearch } = (await req.json()) as {
+      notebookId?: string;
+      message?: string;
+      useWebSearch?: boolean;
+    };
 
     if (!notebookId || !message) {
       return NextResponse.json({ error: "notebookId and message required" }, { status: 400 });
@@ -22,8 +42,7 @@ export async function POST(req: NextRequest) {
     const client = await clientPromise;
     const db = client.db();
 
-    // Save User Message
-    await db.collection("qaMessages").insertOne({
+    await db.collection<QaMessageRecord>("qaMessages").insertOne({
       notebookId,
       userId,
       role: "user",
@@ -31,16 +50,14 @@ export async function POST(req: NextRequest) {
       createdAt: new Date(),
     });
 
-    // Fetch notebook plan details for context
     let planContext = "";
     try {
-      let query: any = { _id: notebookId };
-      if (ObjectId.isValid(notebookId)) {
-        query = { $or: [{ _id: notebookId }, { _id: new ObjectId(notebookId) }] };
-      }
-      const notebook = await db.collection("notebooks").findOne(query);
+      const notebook = await db
+        .collection<NotebookRecord>("notebooks")
+        .findOne(buildNotebookIdQuery(userId, notebookId));
       if (notebook) {
-        planContext = `Study Plan Title: ${notebook.title}\n` +
+        planContext =
+          `Study Plan Title: ${notebook.title}\n` +
           `Subjects: ${Array.isArray(notebook.subjects) ? notebook.subjects.join(", ") : notebook.subjects}\n` +
           `Difficulty: ${JSON.stringify(notebook.difficulty || {})}\n` +
           `Learning Goal: ${notebook.learningGoal || "Not specified"}\n` +
@@ -51,9 +68,8 @@ export async function POST(req: NextRequest) {
     }
 
     let webContext = "";
-    let citations: string[] = [];
+    const citations: string[] = [];
 
-    // Optional Web Search
     if (useWebSearch && process.env.TAVILY_API_KEY) {
       try {
         const tavilyRes = await fetch("https://api.tavily.com/search", {
@@ -68,9 +84,9 @@ export async function POST(req: NextRequest) {
           }),
         });
         if (tavilyRes.ok) {
-          const tavilyData = await tavilyRes.json();
-          const results = tavilyData.results
-            .map((r: any) => `[Web: ${r.title}]: ${r.content}`)
+          const tavilyData = (await tavilyRes.json()) as { results?: TavilyResult[] };
+          const results = (tavilyData.results || [])
+            .map((r) => `[Web: ${r.title}]: ${r.content}`)
             .join("\n\n");
           if (results) {
             webContext = "Web Search Context:\n" + results;
@@ -82,7 +98,7 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    const systemInstruction = `You are an expert AI Study Mentor and academic tutor. 
+    const systemInstruction = `You are an expert AI Study Mentor and academic tutor.
 Help the student learn, understand concepts, solve problems, and optimize their study workflow.
 Be clear, pedagogical, encouraging, and provide step-by-step explanations when suitable.
 
@@ -91,25 +107,30 @@ ${planContext || "General Study Session"}
 
 ${webContext}`;
 
-    const replyText = await generateContent(message, systemInstruction);
+    let replyText = "";
+    if (isGeminiConfigured()) {
+      replyText = await generateContent(message, systemInstruction);
+    } else {
+      replyText =
+        "Gemini API key is not configured yet. Add GEMINI_API_KEY in your environment variables to enable live AI tutor replies for your study plan.";
+    }
 
-    // Save Assistant Message
-    await db.collection("qaMessages").insertOne({
+    await db.collection<QaMessageRecord>("qaMessages").insertOne({
       notebookId,
       userId,
       role: "assistant",
       content: replyText,
-      citedChunkIds: citations,
+      citations,
       createdAt: new Date(),
     });
 
     return NextResponse.json({
       reply: replyText,
-      answer: replyText,
-      citations: Array.from(new Set(citations)),
+      citations,
     });
-  } catch (error: any) {
-    console.error("QA POST Error:", error);
-    return NextResponse.json({ error: error.message }, { status: 500 });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Failed to process question";
+    console.error("QA Error:", error);
+    return NextResponse.json({ error: message }, { status: 500 });
   }
 }

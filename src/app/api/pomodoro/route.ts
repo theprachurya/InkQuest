@@ -3,21 +3,45 @@ import { getServerSession } from "next-auth/next";
 import { authOptions } from "@/lib/auth";
 import clientPromise from "@/lib/db";
 
+interface PomodoroRecord {
+  _id?: string;
+  userId: string;
+  notebookId: string | null;
+  durationMinutes: number;
+  mode: string;
+  completed: boolean;
+  startedAt: Date;
+}
+
+interface StudyEventRecord {
+  _id?: string;
+  userId: string;
+  date: string;
+  durationMinutes: number;
+  type: string;
+}
+
 export async function POST(req: NextRequest) {
   const session = await getServerSession(authOptions);
   if (!session || !session.user) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  const userId = (session.user as any).id || session.user.email;
+  const userId = session.user.id || session.user.email || "";
 
   try {
-    const data = await req.json();
-    const { notebookId, durationMinutes, mode, completed, startedAt } = data;
+    const data = (await req.json()) as {
+      notebookId?: string;
+      durationMinutes?: number;
+      minutes?: number;
+      mode?: string;
+      type?: string;
+      completed?: boolean;
+      startedAt?: string;
+    };
 
-    // Use minutes from the payload or durationMinutes
-    const mins = durationMinutes || data.minutes;
-    const sessionMode = mode || data.type;
+    const mins = data.durationMinutes ?? data.minutes;
+    const sessionMode = data.mode ?? data.type;
 
     if (typeof mins !== "number" || !sessionMode) {
       return NextResponse.json({ error: "Invalid data" }, { status: 400 });
@@ -26,21 +50,19 @@ export async function POST(req: NextRequest) {
     const client = await clientPromise;
     const db = client.db();
 
-    // 1. Save Pomodoro Session
-    const pomodoroResult = await db.collection("pomodoroSessions").insertOne({
+    const pomodoroResult = await db.collection<PomodoroRecord>("pomodoroSessions").insertOne({
       userId,
-      notebookId: notebookId || null,
+      notebookId: data.notebookId || null,
       durationMinutes: mins,
       mode: sessionMode,
-      completed: completed ?? true, // Assume true if recording
-      startedAt: startedAt ? new Date(startedAt) : new Date(),
+      completed: data.completed ?? true,
+      startedAt: data.startedAt ? new Date(data.startedAt) : new Date(),
     });
 
-    // 2. If completed and mode is 'focus', log a StudyEvent to update the streak
-    if ((completed ?? true) && sessionMode === "focus") {
-      const today = new Date().toISOString().split("T")[0]; // YYYY-MM-DD
-      
-      await db.collection("studyEvents").insertOne({
+    if ((data.completed ?? true) && sessionMode === "focus") {
+      const today = new Date().toISOString().split("T")[0];
+
+      await db.collection<StudyEventRecord>("studyEvents").insertOne({
         userId,
         date: today,
         durationMinutes: mins,
@@ -49,7 +71,7 @@ export async function POST(req: NextRequest) {
     }
 
     return NextResponse.json({ ok: true, id: pomodoroResult.insertedId });
-  } catch (err: any) {
+  } catch (err) {
     console.error("Pomodoro POST error:", err);
     return NextResponse.json({ error: "Failed to save pomodoro" }, { status: 500 });
   }

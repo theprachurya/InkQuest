@@ -3,14 +3,19 @@
 import { useState } from "react";
 import { Panel } from "@/components/comic/Panel";
 import { StickerButton } from "@/components/comic/StickerButton";
+import type { NotebookRecord, ScheduleBlock, ScheduleMap } from "@/lib/planner";
 import FullCalendar from "@fullcalendar/react";
 import dayGridPlugin from "@fullcalendar/daygrid";
 import timeGridPlugin from "@fullcalendar/timegrid";
 
-export default function NotebookTabs({ notebook }: { notebook: any }) {
+export default function NotebookTabs({ notebook }: { notebook: NotebookRecord }) {
   const [activeTab, setActiveTab] = useState<"list" | "calendar" | "raw">("list");
   const [repairing, setRepairing] = useState(false);
-  const [schedule, setSchedule] = useState(notebook.generatedSchedule || {});
+  const initialSchedule: ScheduleMap =
+    typeof notebook.generatedSchedule === "object" && notebook.generatedSchedule !== null
+      ? notebook.generatedSchedule
+      : {};
+  const [schedule, setSchedule] = useState<ScheduleMap>(initialSchedule);
 
   async function handleRepair() {
     setRepairing(true);
@@ -21,13 +26,13 @@ export default function NotebookTabs({ notebook }: { notebook: any }) {
         body: JSON.stringify({ notebookId: notebook._id }),
       });
       if (res.ok) {
-        const json = await res.json();
+        const json = (await res.json()) as { schedule: ScheduleMap };
         setSchedule(json.schedule);
         alert("Schedule repaired successfully!");
       } else {
         alert("Failed to repair schedule.");
       }
-    } catch (e) {
+    } catch {
       alert("Error repairing schedule.");
     } finally {
       setRepairing(false);
@@ -86,7 +91,7 @@ export default function NotebookTabs({ notebook }: { notebook: any }) {
                   <p className="font-bold italic text-gray-500">Off day</p>
                 ) : (
                   <div className="space-y-4">
-                    {schedule[date].map((b: any, idx: number) => (
+                    {schedule[date].map((b: ScheduleBlock, idx: number) => (
                       <div key={idx} className="flex gap-4 p-4 border-2 border-[var(--ink)] bg-[var(--paper)]">
                         <div className="font-black shrink-0 w-24">
                           {b.start_time} - {b.end_time}

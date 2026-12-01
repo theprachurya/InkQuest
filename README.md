@@ -6,9 +6,9 @@ Study Quest is a study planning and focus app. Create a notebook around an exam 
 
 - Build study plans from a date range, available hours, days off, subject difficulty, subject priority, exam dates, and topic lists.
 - Generate a schedule and learning guide with Gemini, or use a deterministic schedule that spreads work across available days when Gemini is unavailable.
-- Review the plan as a list, calendar, or raw schedule data; regenerate the remaining plan when it needs repair.
+- Review the plan as a list, calendar, or raw schedule data; track persisted session completion and subject hour breakdowns; export schedules as `.ics` calendar files; regenerate or repair schedules when needed.
 - Ask notebook-aware questions, browse the generated mind map, and refine its topics.
-- Run focus and break timers with optional ambient sounds and spoken completion alerts.
+- Run focus and break timers with persistent ambient soundscapes (rain, forest, café, white/pink/brown noise), volume/mute controls, and spoken completion alerts.
 - Record journal entries, mood, study sessions, streaks, and the 28-day activity view; export account data as CSV.
 - Keep separate accounts and notebook data isolated in the configured database.
 
@@ -70,6 +70,7 @@ Study Quest is currently a notebook-centered planner with study tracking and foc
 ```bash
 pnpm dev      # development server
 pnpm lint     # ESLint
+pnpm test     # unit tests (node --test)
 pnpm build    # production build
 pnpm start    # serve the production build
 ```

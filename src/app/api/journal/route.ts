@@ -3,22 +3,35 @@ import { getServerSession } from "next-auth/next";
 import { authOptions } from "@/lib/auth";
 import clientPromise from "@/lib/db";
 
+interface JournalRecord {
+  _id?: string;
+  userId: string;
+  notebookId: string | null;
+  content: string;
+  moodRating: number;
+  createdAt: Date | string;
+}
+
 export async function POST(req: NextRequest) {
   const session = await getServerSession(authOptions);
   if (!session || !session.user) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  const userId = (session.user as any).id || session.user.email;
+  const userId = session.user.id || session.user.email || "";
 
   try {
-    const { content, moodRating, notebookId } = await req.json();
+    const { content, moodRating, notebookId } = (await req.json()) as {
+      content?: string;
+      moodRating?: number;
+      notebookId?: string;
+    };
     if (!content) return NextResponse.json({ error: "Missing content" }, { status: 400 });
 
     const client = await clientPromise;
     const db = client.db();
 
-    const result = await db.collection("journalEntries").insertOne({
+    const result = await db.collection<JournalRecord>("journalEntries").insertOne({
       userId,
       notebookId: notebookId || null,
       content,
@@ -27,33 +40,36 @@ export async function POST(req: NextRequest) {
     });
 
     return NextResponse.json({ success: true, id: result.insertedId });
-  } catch (error: any) {
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Failed to save journal";
     console.error("Journal POST Error:", error);
-    return NextResponse.json({ error: error.message }, { status: 500 });
+    return NextResponse.json({ error: message }, { status: 500 });
   }
 }
 
-export async function GET(req: NextRequest) {
+export async function GET() {
   const session = await getServerSession(authOptions);
   if (!session || !session.user) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  const userId = (session.user as any).id || session.user.email;
+  const userId = session.user.id || session.user.email || "";
 
   try {
     const client = await clientPromise;
     const db = client.db();
 
-    const entries = await db.collection("journalEntries")
+    const entries = await db
+      .collection<JournalRecord>("journalEntries")
       .find({ userId })
       .sort({ createdAt: -1 })
       .limit(20)
       .toArray();
 
     return NextResponse.json({ entries });
-  } catch (error: any) {
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Failed to load journal";
     console.error("Journal GET Error:", error);
-    return NextResponse.json({ error: error.message }, { status: 500 });
+    return NextResponse.json({ error: message }, { status: 500 });
   }
 }

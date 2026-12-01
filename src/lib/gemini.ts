@@ -1,24 +1,37 @@
 import { GoogleGenAI } from "@google/genai";
 
-if (!process.env.GEMINI_API_KEY) {
-  throw new Error("GEMINI_API_KEY is missing in environment variables.");
+export const GEMINI_MODEL = process.env.GEMINI_MODEL || "gemini-3-flash";
+
+let cachedClient: GoogleGenAI | null = null;
+
+export function isGeminiConfigured(): boolean {
+  return Boolean(process.env.GEMINI_API_KEY?.trim());
 }
 
-// Initialize the Google Gen AI SDK
-export const ai = new GoogleGenAI({
-  apiKey: process.env.GEMINI_API_KEY,
-});
+/** Lazily create the Gemini SDK client so imports succeed when GEMINI_API_KEY is unset. */
+export function getGeminiClient(): GoogleGenAI | null {
+  const apiKey = process.env.GEMINI_API_KEY?.trim();
+  if (!apiKey) {
+    return null;
+  }
+  if (!cachedClient) {
+    cachedClient = new GoogleGenAI({ apiKey });
+  }
+  return cachedClient;
+}
 
-/**
- * Generate text using the Gemini 3 Flash model.
- */
-export async function generateContent(prompt: string, systemInstruction?: string) {
+export async function generateContent(prompt: string, systemInstruction?: string): Promise<string> {
+  const client = getGeminiClient();
+  if (!client) {
+    throw new Error("GEMINI_API_KEY is missing in environment variables.");
+  }
+
   try {
-    const response = await ai.models.generateContent({
-      model: "gemini-3.5-flash",
+    const response = await client.models.generateContent({
+      model: GEMINI_MODEL,
       contents: prompt,
       config: {
-        systemInstruction: systemInstruction,
+        systemInstruction,
       },
     });
 

@@ -1,5 +1,4 @@
 import Link from "next/link";
-import { cn } from "../comic/Panel";
 
 export function SideNavBar() {
   return (

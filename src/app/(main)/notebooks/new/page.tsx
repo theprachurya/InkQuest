@@ -104,7 +104,7 @@ export default function CreateNotebookPage() {
         const err = await res.json();
         alert(err.error || "Failed to create notebook");
       }
-    } catch (err) {
+    } catch {
       alert("Error creating notebook.");
     } finally {
       setLoading(false);
