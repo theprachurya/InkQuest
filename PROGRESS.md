@@ -16,4 +16,5 @@
 
 ## Verification
 - [x] `pnpm build` compiles and passes TypeScript checks.
-- [ ] `pnpm lint` is not clean yet; the repository has app-wide lint violations that need a separate cleanup pass.
+- [x] `pnpm lint` passes cleanly.
+- [x] `pnpm test` passes planner, analytics, normalization, and `.ics` export unit tests.

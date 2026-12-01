@@ -42,6 +42,7 @@ export const NotebookSchema = z.object({
   generatedGuide: z.string().optional(),
   generatedSchedule: z.any().optional(), // Raw JSON schedule block map
   resources: z.string().optional(),
+  completedBlocks: z.array(z.string()).default([]),
   createdAt: z.string().or(z.date()),
 });
 

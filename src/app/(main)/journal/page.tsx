@@ -6,10 +6,17 @@ import { Panel } from "@/components/comic/Panel";
 import { SpeechBubble } from "@/components/comic/SpeechBubble";
 import { StickerButton } from "@/components/comic/StickerButton";
 
+interface JournalEntryItem {
+  _id: string;
+  moodRating: number;
+  createdAt: string;
+  content: string;
+}
+
 export default function JournalPage() {
   const [content, setContent] = useState("");
   const [moodRating, setMoodRating] = useState(3);
-  const [entries, setEntries] = useState<any[]>([]);
+  const [entries, setEntries] = useState<JournalEntryItem[]>([]);
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
@@ -46,7 +53,7 @@ export default function JournalPage() {
       } else {
         alert("Failed to save journal");
       }
-    } catch (e) {
+    } catch {
       alert("Error saving journal");
     } finally {
       setLoading(false);

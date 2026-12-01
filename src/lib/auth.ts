@@ -2,7 +2,7 @@ import type { NextAuthOptions } from "next-auth";
 import CredentialsProvider from "next-auth/providers/credentials";
 import GoogleProvider from "next-auth/providers/google";
 
-import { localDB } from "@/lib/db";
+import clientPromise from "@/lib/db";
 import { verifyPassword } from "@/lib/passwords";
 
 type CredentialUser = {
@@ -25,7 +25,8 @@ const providers: NextAuthOptions["providers"] = [
       const password = credentials?.password;
       if (!email || !password) return null;
 
-      const user = await localDB.collection<CredentialUser>("users").findOne({ email });
+      const client = await clientPromise;
+      const user = await client.db().collection<CredentialUser>("users").findOne({ email });
       if (!user?.passwordHash || !(await verifyPassword(password, user.passwordHash))) {
         return null;
       }

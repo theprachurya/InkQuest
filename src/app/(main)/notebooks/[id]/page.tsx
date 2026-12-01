@@ -1,25 +1,22 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { useParams } from "next/navigation";
 import dynamic from "next/dynamic";
 import { Panel } from "@/components/comic/Panel";
-
-// Dynamic import for FullCalendar to avoid SSR hydration issues
-const FullCalendar = dynamic(
-  () => import("@fullcalendar/react").then((mod) => mod.default),
-  { ssr: false, loading: () => <div className="p-8 text-center font-headline-md">Loading Calendar...</div> }
-);
+import {
+  blockCompletionKey,
+  computePlanAnalytics,
+  type NotebookRecord,
+  type ScheduleBlock,
+} from "@/lib/planner";
 import dayGridPlugin from "@fullcalendar/daygrid";
 import timeGridPlugin from "@fullcalendar/timegrid";
 
-interface ScheduleBlock {
-  start_time: string;
-  end_time: string;
-  subject: string;
-  task: string;
-  completed?: boolean;
-}
+const FullCalendar = dynamic(
+  () => import("@fullcalendar/react").then((mod) => mod.default),
+  { ssr: false, loading: () => <div className="p-8 text-center font-headline-md">Loading Calendar...</div> },
+);
 
 interface VideoItem {
   videoId: string;
@@ -32,24 +29,29 @@ export default function PlanPage() {
   const params = useParams();
   const questId = params.id as string;
 
-  const [notebook, setNotebook] = useState<any>(null);
+  const [notebook, setNotebook] = useState<NotebookRecord | null>(null);
   const [loading, setLoading] = useState(true);
   const [viewMode, setViewMode] = useState<"list" | "calendar" | "raw">("list");
   const [videos, setVideos] = useState<VideoItem[]>([]);
   const [loadingVideos, setLoadingVideos] = useState(false);
   const [activeVideoSubject, setActiveVideoSubject] = useState<string>("");
   const [repairing, setRepairing] = useState(false);
-  const [completedTasks, setCompletedTasks] = useState<Record<string, boolean>>({});
+  const [completedBlocks, setCompletedBlocks] = useState<string[]>([]);
 
   useEffect(() => {
     async function loadNotebook() {
       try {
         const res = await fetch(`/api/notebooks/${questId}`);
         if (res.ok) {
-          const data = await res.json();
-          setNotebook(data.notebook);
-          if (data.notebook?.subjects?.length > 0) {
-            setActiveVideoSubject(data.notebook.subjects[0]);
+          const data = (await res.json()) as { notebook?: NotebookRecord };
+          if (data.notebook) {
+            setNotebook(data.notebook);
+            setCompletedBlocks(
+              Array.isArray(data.notebook.completedBlocks) ? data.notebook.completedBlocks : [],
+            );
+            if (data.notebook.subjects?.length > 0) {
+              setActiveVideoSubject(data.notebook.subjects[0]);
+            }
           }
         }
       } catch (err) {
@@ -58,7 +60,7 @@ export default function PlanPage() {
         setLoading(false);
       }
     }
-    loadNotebook();
+    void loadNotebook();
   }, [questId]);
 
   async function fetchVideos(topic: string) {
@@ -66,7 +68,7 @@ export default function PlanPage() {
     try {
       const res = await fetch(`/api/videos?topic=${encodeURIComponent(topic)}`);
       if (res.ok) {
-        const data = await res.json();
+        const data = (await res.json()) as { videos?: VideoItem[] };
         setVideos(data.videos || []);
       }
     } catch (err) {
@@ -85,12 +87,19 @@ export default function PlanPage() {
         body: JSON.stringify({ notebookId: questId }),
       });
       if (res.ok) {
-        const data = await res.json();
-        setNotebook((prev: any) => ({ 
-          ...prev, 
-          generatedSchedule: data.schedule,
-          generatedGuide: data.guide || prev.generatedGuide 
-        }));
+        const data = (await res.json()) as {
+          schedule?: NotebookRecord["generatedSchedule"];
+          guide?: string;
+        };
+        setNotebook((prev) =>
+          prev
+            ? {
+                ...prev,
+                generatedSchedule: data.schedule ?? prev.generatedSchedule,
+                generatedGuide: data.guide || prev.generatedGuide,
+              }
+            : prev,
+        );
       } else {
         alert("Failed to repair schedule");
       }
@@ -102,12 +111,47 @@ export default function PlanPage() {
     }
   }
 
-  const toggleTaskCompleted = (key: string) => {
-    setCompletedTasks((prev) => ({
-      ...prev,
-      [key]: !prev[key],
-    }));
-  };
+  async function toggleTaskCompleted(key: string) {
+    const previous = completedBlocks;
+    const exists = previous.includes(key);
+    const optimistic = exists ? previous.filter((k) => k !== key) : [...previous, key];
+    setCompletedBlocks(optimistic);
+
+    try {
+      const res = await fetch(`/api/notebooks/${questId}/toggle-block`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ blockKey: key }),
+      });
+      if (res.ok) {
+        const data = (await res.json()) as { completedBlocks?: string[] };
+        if (Array.isArray(data.completedBlocks)) {
+          setCompletedBlocks(data.completedBlocks);
+        }
+      } else {
+        setCompletedBlocks(previous);
+      }
+    } catch {
+      setCompletedBlocks(previous);
+    }
+  }
+
+  const scheduleObj = useMemo(() => {
+    if (
+      notebook &&
+      typeof notebook.generatedSchedule === "object" &&
+      notebook.generatedSchedule !== null &&
+      !Array.isArray(notebook.generatedSchedule)
+    ) {
+      return notebook.generatedSchedule;
+    }
+    return {};
+  }, [notebook]);
+
+  const analytics = useMemo(
+    () => computePlanAnalytics(scheduleObj, completedBlocks),
+    [scheduleObj, completedBlocks],
+  );
 
   if (loading) {
     return (
@@ -128,28 +172,18 @@ export default function PlanPage() {
     );
   }
 
-  // Parse schedule items
-  const scheduleObj =
-    typeof notebook.generatedSchedule === "object" && notebook.generatedSchedule !== null
-      ? notebook.generatedSchedule
-      : {};
-
   const dates = Object.keys(scheduleObj).sort();
 
-  // Convert schedule to FullCalendar events
-  const calendarEvents: any[] = [];
-  dates.forEach((dateStr) => {
+  const calendarEvents = dates.flatMap((dateStr) => {
     const blocks: ScheduleBlock[] = scheduleObj[dateStr] || [];
-    blocks.forEach((b) => {
-      calendarEvents.push({
-        title: `${b.subject}: ${b.task}`,
-        start: `${dateStr}T${b.start_time || "09:00"}:00`,
-        end: `${dateStr}T${b.end_time || "10:00"}:00`,
-        backgroundColor: "var(--bam)",
-        borderColor: "var(--ink)",
-        textColor: "#FFFFFF",
-      });
-    });
+    return blocks.map((b) => ({
+      title: `${b.subject}: ${b.task}`,
+      start: `${dateStr}T${b.start_time || "09:00"}:00`,
+      end: `${dateStr}T${b.end_time || "10:00"}:00`,
+      backgroundColor: "var(--bam)",
+      borderColor: "var(--ink)",
+      textColor: "#FFFFFF",
+    }));
   });
 
   return (
@@ -167,6 +201,44 @@ export default function PlanPage() {
           </Panel>
         </section>
       )}
+
+      {/* Progress & Subject Hours Breakdown (merged from AI-Study-Planner) */}
+      <section>
+        <Panel color="var(--paper)" className="border-4 border-black-border brutal-shadow p-6 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <div>
+              <h2 className="font-headline-md text-xl uppercase text-on-surface">Plan Progress</h2>
+              <p className="font-label-mono text-xs text-on-surface-variant">
+                {analytics.completedSessions} of {analytics.totalSessions} sessions completed ·{" "}
+                {analytics.totalHours}h total across {analytics.activeDays} study days
+              </p>
+            </div>
+            <div className="font-display-xl text-3xl text-primary -skew-x-2">
+              {analytics.progressPct}%
+            </div>
+          </div>
+
+          <div className="h-5 w-full bg-white border-4 border-black-border">
+            <div
+              className="h-full bg-streak border-r-4 border-black-border transition-all"
+              style={{ width: `${analytics.progressPct}%` }}
+            />
+          </div>
+
+          {analytics.subjectBreakdown.length > 0 && (
+            <div className="flex flex-wrap gap-2 pt-1">
+              {analytics.subjectBreakdown.map((item) => (
+                <span
+                  key={item.subject}
+                  className="font-label-mono text-xs uppercase bg-surface border-2 border-black-border px-2.5 py-1 font-bold"
+                >
+                  {item.subject}: {item.hours}h
+                </span>
+              ))}
+            </div>
+          )}
+        </Panel>
+      </section>
 
       {/* View Switcher & Actions */}
       <div className="flex flex-wrap items-center justify-between gap-4">
@@ -187,19 +259,27 @@ export default function PlanPage() {
           ))}
         </div>
 
-        <button
-          onClick={handleRepairPlan}
-          disabled={repairing}
-          className="font-label-mono text-xs uppercase px-4 py-2 border-2 border-black-border bg-tertiary-container text-on-tertiary-container hover:bg-tertiary hover:text-white transition-colors"
-        >
-          {repairing ? "Repairing..." : "Repair / Fix Plan"}
-        </button>
+        <div className="flex flex-wrap items-center gap-3">
+          <a
+            href={`/api/notebooks/${questId}/export.ics`}
+            className="font-label-mono text-xs uppercase px-4 py-2 border-2 border-black-border bg-secondary text-white hover:brightness-110 transition-colors font-bold"
+          >
+            Export .ICS
+          </a>
+          <button
+            onClick={handleRepairPlan}
+            disabled={repairing}
+            className="font-label-mono text-xs uppercase px-4 py-2 border-2 border-black-border bg-tertiary-container text-on-tertiary-container hover:bg-tertiary hover:text-white transition-colors"
+          >
+            {repairing ? "Repairing..." : "Repair / Fix Plan"}
+          </button>
+        </div>
       </div>
 
       {/* Schedule Panel based on viewMode */}
       <section>
         <h2 className="font-display-xl text-3xl uppercase text-primary -skew-x-2 mb-4">
-          Today's Study Plan
+          Today&apos;s Study Plan
         </h2>
 
         {viewMode === "list" && (
@@ -222,51 +302,57 @@ export default function PlanPage() {
                     <h3 className="font-headline-md text-xl uppercase bg-primary text-on-primary px-3 py-1 border-2 border-black-border inline-block -skew-x-2">
                       {dateStr}
                     </h3>
-                    <div className="flex flex-col gap-3 pl-2">
-                      {blocks.map((item, idx) => {
-                        const itemKey = `${dateStr}-${idx}`;
-                        const isDone = completedTasks[itemKey];
+                    {blocks.length === 0 ? (
+                      <p className="font-label-mono text-xs uppercase text-on-surface-variant pl-2">
+                        Rest / Off Day
+                      </p>
+                    ) : (
+                      <div className="flex flex-col gap-3 pl-2">
+                        {blocks.map((item, idx) => {
+                          const itemKey = blockCompletionKey(dateStr, item.start_time, item.subject);
+                          const isDone = completedBlocks.includes(itemKey);
 
-                        return (
-                          <div
-                            key={idx}
-                            onClick={() => toggleTaskCompleted(itemKey)}
-                            className={`flex items-center gap-4 border-4 border-black-border p-3 transition-colors cursor-pointer ${
-                              isDone ? "bg-streak/20 opacity-75" : "bg-white hover:bg-surface-container"
-                            }`}
-                          >
+                          return (
                             <div
-                              className={`w-8 h-8 shrink-0 border-4 border-black-border flex items-center justify-center -skew-x-2 ${
-                                isDone ? "bg-streak" : "bg-background"
+                              key={`${itemKey}-${idx}`}
+                              onClick={() => void toggleTaskCompleted(itemKey)}
+                              className={`flex items-center gap-4 border-4 border-black-border p-3 transition-colors cursor-pointer ${
+                                isDone ? "bg-streak/20 opacity-75" : "bg-white hover:bg-surface-container"
                               }`}
                             >
-                              {isDone && (
-                                <span className="material-symbols-outlined text-ink font-black text-xl">
-                                  check
-                                </span>
-                              )}
-                            </div>
-                            <div className="flex-1">
                               <div
-                                className={`font-headline-md text-lg uppercase ${
-                                  isDone ? "line-through opacity-70" : ""
+                                className={`w-8 h-8 shrink-0 border-4 border-black-border flex items-center justify-center -skew-x-2 ${
+                                  isDone ? "bg-streak" : "bg-background"
                                 }`}
                               >
-                                {item.task}
+                                {isDone && (
+                                  <span className="material-symbols-outlined text-ink font-black text-xl">
+                                    check
+                                  </span>
+                                )}
                               </div>
-                              <div className="font-label-mono text-xs text-on-surface-variant flex gap-2 mt-1">
-                                <span className="bg-tertiary-container text-on-tertiary-container px-1 py-0.5 border border-black-border font-bold">
-                                  {item.start_time} - {item.end_time}
-                                </span>
-                                <span className="bg-secondary-container text-on-secondary-container px-1 py-0.5 border border-black-border font-bold">
-                                  {item.subject}
-                                </span>
+                              <div className="flex-1">
+                                <div
+                                  className={`font-headline-md text-lg uppercase ${
+                                    isDone ? "line-through opacity-70" : ""
+                                  }`}
+                                >
+                                  {item.task}
+                                </div>
+                                <div className="font-label-mono text-xs text-on-surface-variant flex gap-2 mt-1">
+                                  <span className="bg-tertiary-container text-on-tertiary-container px-1 py-0.5 border border-black-border font-bold">
+                                    {item.start_time} - {item.end_time}
+                                  </span>
+                                  <span className="bg-secondary-container text-on-secondary-container px-1 py-0.5 border border-black-border font-bold">
+                                    {item.subject}
+                                  </span>
+                                </div>
                               </div>
                             </div>
-                          </div>
-                        );
-                      })}
-                    </div>
+                          );
+                        })}
+                      </div>
+                    )}
                   </div>
                 );
               })
@@ -309,15 +395,17 @@ export default function PlanPage() {
 
         {notebook.subjects?.length > 0 && (
           <div className="flex flex-wrap gap-2 mb-6 border-b-4 border-black-border pb-4">
-            {notebook.subjects.map((sub: string) => (
+            {notebook.subjects.map((sub) => (
               <button
                 key={sub}
                 onClick={() => {
                   setActiveVideoSubject(sub);
-                  setVideos([]); // Reset videos when switching tabs so user has to load them
+                  setVideos([]);
                 }}
                 className={`font-label-mono text-sm uppercase px-4 py-2 border-4 border-black-border font-bold transition-transform -skew-x-2 ${
-                  activeVideoSubject === sub ? "bg-primary text-white scale-105 brutal-shadow" : "bg-surface text-on-surface hover:bg-surface-variant"
+                  activeVideoSubject === sub
+                    ? "bg-primary text-white scale-105 brutal-shadow"
+                    : "bg-surface text-on-surface hover:bg-surface-variant"
                 }`}
               >
                 {sub}
@@ -343,7 +431,11 @@ export default function PlanPage() {
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
             {videos.map((vid) => (
-              <Panel key={vid.videoId} hover className="p-0 flex flex-col bg-surface overflow-hidden border-4 border-black-border brutal-shadow">
+              <Panel
+                key={vid.videoId}
+                hover
+                className="p-0 flex flex-col bg-surface overflow-hidden border-4 border-black-border brutal-shadow"
+              >
                 <div
                   className="h-36 bg-cover bg-center border-b-4 border-black-border"
                   style={{ backgroundImage: `url(${vid.thumbnail})` }}

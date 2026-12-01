@@ -1,12 +1,12 @@
 import fs from "fs";
 import path from "path";
 import crypto from "crypto";
-import { MongoClient, type Collection, type FindCursor } from "mongodb";
+import { MongoClient, type Collection, type Document, type Filter, type FindCursor, type UpdateFilter } from "mongodb";
 
 const DATA_DIR = path.join(process.cwd(), "data");
 const DB_FILE = path.join(DATA_DIR, "studyquest_db.json");
 
-export type Query<T = any> = Record<string, any>;
+export type Query = Record<string, unknown>;
 type SortOrder = Record<string, 1 | -1>;
 type Projection = Record<string, number>;
 
@@ -17,7 +17,7 @@ interface FindChain<T> {
   toArray(): Promise<T[]>;
 }
 
-interface CollectionLike<T extends Record<string, any> = any> {
+interface CollectionLike<T extends Document = Document> {
   find(query?: Query): FindChain<T>;
   findOne(query?: Query): Promise<T | null>;
   insertOne(doc: Partial<T>): Promise<{ insertedId: string }>;
@@ -28,7 +28,13 @@ interface CollectionLike<T extends Record<string, any> = any> {
   deleteMany(query: Query): Promise<{ deletedCount: number }>;
 }
 
-class LocalCollection<T extends Record<string, any> = any> {
+function toComparable(value: unknown): string | number {
+  if (value instanceof Date) return value.toISOString();
+  if (typeof value === "number") return value;
+  return String(value ?? "");
+}
+
+class LocalCollection<T extends Document = Document> implements CollectionLike<T> {
   private name: string;
   private db: LocalDB;
 
@@ -42,41 +48,42 @@ class LocalCollection<T extends Record<string, any> = any> {
     if (!data[this.name]) {
       data[this.name] = [];
     }
-    return data[this.name];
+    return data[this.name] as T[];
   }
 
-  private matches(doc: any, query: Query): boolean {
+  private matches(doc: Record<string, unknown>, query: Query): boolean {
     for (const key of Object.keys(query)) {
       const condition = query[key];
 
       if (key === "$or" && Array.isArray(condition)) {
-        const matchesAny = condition.some((subQuery) => this.matches(doc, subQuery));
+        const matchesAny = condition.some((subQuery) =>
+          subQuery && typeof subQuery === "object"
+            ? this.matches(doc, subQuery as Query)
+            : false,
+        );
         if (!matchesAny) return false;
         continue;
       }
 
       if (
-        condition && 
-        typeof condition === "object" && 
-        !Array.isArray(condition) && 
+        condition &&
+        typeof condition === "object" &&
+        !Array.isArray(condition) &&
         !(condition instanceof Date) &&
-        Object.keys(condition).some(k => k.startsWith("$"))
+        Object.keys(condition).some((k) => k.startsWith("$"))
       ) {
-        if ("$gte" in condition) {
-          const docVal = doc[key] instanceof Date ? doc[key].toISOString() : doc[key];
-          const queryVal = condition.$gte instanceof Date ? condition.$gte.toISOString() : condition.$gte;
-          if (docVal < queryVal) return false;
+        const op = condition as Record<string, unknown>;
+        if ("$gte" in op) {
+          if (toComparable(doc[key]) < toComparable(op.$gte)) return false;
         }
-        if ("$lte" in condition) {
-          const docVal = doc[key] instanceof Date ? doc[key].toISOString() : doc[key];
-          const queryVal = condition.$lte instanceof Date ? condition.$lte.toISOString() : condition.$lte;
-          if (docVal > queryVal) return false;
+        if ("$lte" in op) {
+          if (toComparable(doc[key]) > toComparable(op.$lte)) return false;
         }
-        if ("$in" in condition && Array.isArray(condition.$in)) {
-          if (!condition.$in.includes(doc[key])) return false;
+        if ("$in" in op && Array.isArray(op.$in)) {
+          if (!op.$in.includes(doc[key])) return false;
         }
-        if ("$eq" in condition) {
-          if (doc[key] !== condition.$eq) return false;
+        if ("$eq" in op) {
+          if (doc[key] !== op.$eq) return false;
         }
       } else {
         const docVal = doc[key]?.toString();
@@ -91,7 +98,8 @@ class LocalCollection<T extends Record<string, any> = any> {
 
   find(query: Query = {}): FindChain<T> {
     const all = this.getDocs();
-    const filtered = Object.keys(query).length === 0 ? [...all] : all.filter((d) => this.matches(d, query));
+    const filtered =
+      Object.keys(query).length === 0 ? [...all] : all.filter((d) => this.matches(d, query));
     let sortOrder: SortOrder | undefined;
     let limitCount: number | undefined;
     let projection: Projection | undefined;
@@ -110,64 +118,70 @@ class LocalCollection<T extends Record<string, any> = any> {
         return chain;
       },
       toArray: async () => {
-        let result = [...filtered];
+        let res = [...filtered];
         if (sortOrder) {
-          const [sortKey, direction] = Object.entries(sortOrder)[0] || ["_id", -1];
-          result.sort((a, b) => {
-            const left = a[sortKey];
-            const right = b[sortKey];
-            if (left === right) return 0;
-            if (left > right) return direction === 1 ? 1 : -1;
-            return direction === 1 ? -1 : 1;
-          });
-        }
-        if (limitCount !== undefined) result = result.slice(0, limitCount);
-        const selectedProjection = projection;
-        if (selectedProjection) {
-          const included = Object.keys(selectedProjection).filter((key) => selectedProjection[key] === 1);
-          const excluded = Object.keys(selectedProjection).filter((key) => selectedProjection[key] === 0);
-          result = result.map((doc) => {
-            if (included.length > 0) {
-              const projected: Record<string, any> = {};
-              for (const key of included) if (key in doc) projected[key] = doc[key];
-              if (selectedProjection._id !== 0 && "_id" in doc) projected._id = doc._id;
-              return projected as T;
+          const sortKeys = Object.keys(sortOrder);
+          res.sort((a, b) => {
+            for (const key of sortKeys) {
+              const dir = sortOrder![key];
+              const va = toComparable((a as Record<string, unknown>)[key]);
+              const vb = toComparable((b as Record<string, unknown>)[key]);
+              if (va < vb) return -1 * dir;
+              if (va > vb) return 1 * dir;
             }
-            const projected = { ...doc };
-            for (const key of excluded) delete projected[key];
-            return projected;
+            return 0;
           });
         }
-        return result;
+        if (limitCount !== undefined) {
+          res = res.slice(0, limitCount);
+        }
+        if (projection) {
+          res = res.map((doc) => {
+            const out: Record<string, unknown> = {};
+            const include = Object.values(projection!).some((v) => v === 1);
+            if (include) {
+              for (const k of Object.keys(projection!)) {
+                if (projection![k] === 1) out[k] = (doc as Record<string, unknown>)[k];
+              }
+              if (projection!._id !== 0) out._id = (doc as Record<string, unknown>)._id;
+            } else {
+              Object.assign(out, doc);
+              for (const k of Object.keys(projection!)) {
+                if (projection![k] === 0) delete out[k];
+              }
+            }
+            return out as T;
+          });
+        }
+        return res;
       },
     };
-
     return chain;
   }
 
   async findOne(query: Query = {}): Promise<T | null> {
     const all = this.getDocs();
-    const doc = all.find((d) => this.matches(d, query));
-    return doc ? JSON.parse(JSON.stringify(doc)) : null;
+    const found = all.find((d) => this.matches(d, query));
+    return found || null;
   }
 
   async insertOne(doc: Partial<T>): Promise<{ insertedId: string }> {
-    const _id = doc._id || crypto.randomUUID().replace(/-/g, "").slice(0, 24);
-    const newDoc = { ...doc, _id } as unknown as T;
     const all = this.getDocs();
+    const id = (doc._id ? String(doc._id) : undefined) || crypto.randomUUID().replace(/-/g, "").slice(0, 24);
+    const newDoc = { ...doc, _id: id } as unknown as T;
     all.push(newDoc);
     this.db.save();
-    return { insertedId: _id };
+    return { insertedId: id };
   }
 
   async insertMany(docs: Partial<T>[]): Promise<{ insertedIds: Record<number, string>; insertedCount: number }> {
-    const insertedIds: Record<number, string> = {};
     const all = this.getDocs();
+    const insertedIds: Record<number, string> = {};
     docs.forEach((doc, idx) => {
-      const _id = doc._id || crypto.randomUUID().replace(/-/g, "").slice(0, 24);
-      const newDoc = { ...doc, _id } as unknown as T;
+      const id = (doc._id ? String(doc._id) : undefined) || crypto.randomUUID().replace(/-/g, "").slice(0, 24);
+      const newDoc = { ...doc, _id: id } as unknown as T;
       all.push(newDoc);
-      insertedIds[idx] = _id;
+      insertedIds[idx] = id;
     });
     this.db.save();
     return { insertedIds, insertedCount: docs.length };
@@ -176,8 +190,10 @@ class LocalCollection<T extends Record<string, any> = any> {
   async updateOne(query: Query, update: { $set?: Partial<T> }): Promise<{ modifiedCount: number }> {
     const all = this.getDocs();
     const idx = all.findIndex((d) => this.matches(d, query));
-    if (idx !== -1 && update.$set) {
-      all[idx] = { ...all[idx], ...update.$set };
+    if (idx !== -1) {
+      if (update.$set) {
+        all[idx] = { ...all[idx], ...update.$set };
+      }
       this.db.save();
       return { modifiedCount: 1 };
     }
@@ -187,12 +203,14 @@ class LocalCollection<T extends Record<string, any> = any> {
   async updateMany(query: Query, update: { $set?: Partial<T> }): Promise<{ modifiedCount: number }> {
     const all = this.getDocs();
     let count = 0;
-    all.forEach((doc, idx) => {
-      if (this.matches(doc, query) && update.$set) {
-        all[idx] = { ...all[idx], ...update.$set };
+    for (let i = 0; i < all.length; i++) {
+      if (this.matches(all[i], query)) {
+        if (update.$set) {
+          all[i] = { ...all[i], ...update.$set };
+        }
         count++;
       }
-    });
+    }
     if (count > 0) {
       this.db.save();
     }
@@ -223,7 +241,7 @@ class LocalCollection<T extends Record<string, any> = any> {
 }
 
 class LocalDB {
-  private data: Record<string, any[]> = {};
+  private data: Record<string, Document[]> = {};
   private loaded = false;
 
   constructor() {
@@ -237,7 +255,7 @@ class LocalDB {
     try {
       if (fs.existsSync(DB_FILE)) {
         const raw = fs.readFileSync(DB_FILE, "utf-8");
-        this.data = JSON.parse(raw);
+        this.data = JSON.parse(raw) as Record<string, Document[]>;
       } else {
         this.data = {
           users: [],
@@ -272,12 +290,12 @@ class LocalDB {
     }
   }
 
-  collection<T extends Record<string, any> = any>(name: string): LocalCollection<T> {
+  collection<T extends Document = Document>(name: string): LocalCollection<T> {
     return new LocalCollection<T>(name, this);
   }
 }
 
-class MongoCollection<T extends Record<string, any> = any> implements CollectionLike<T> {
+class MongoCollection<T extends Document = Document> implements CollectionLike<T> {
   constructor(private readonly name: string) {}
 
   private async getCollection(): Promise<Collection<T>> {
@@ -309,18 +327,18 @@ class MongoCollection<T extends Record<string, any> = any> implements Collection
       },
       toArray: async () => {
         const collection = await this.getCollection();
-        const cursor = collection.find(query) as unknown as FindCursor<T>;
+        const cursor = collection.find(query as Filter<T>) as unknown as FindCursor<T>;
         if (sortOrder) cursor.sort(sortOrder);
         if (limitCount !== undefined) cursor.limit(limitCount);
         if (projection) cursor.project(projection);
-        return cursor.toArray() as Promise<T[]>;
+        return cursor.toArray();
       },
     };
     return chain;
   }
 
   async findOne(query: Query = {}): Promise<T | null> {
-    return (await this.getCollection()).findOne(query) as Promise<T | null>;
+    return (await this.getCollection()).findOne(query as Filter<T>) as Promise<T | null>;
   }
 
   async insertOne(doc: Partial<T>): Promise<{ insertedId: string }> {
@@ -345,22 +363,28 @@ class MongoCollection<T extends Record<string, any> = any> implements Collection
   }
 
   async updateOne(query: Query, update: { $set?: Partial<T> }): Promise<{ modifiedCount: number }> {
-    const result = await (await this.getCollection()).updateOne(query, update);
+    const result = await (await this.getCollection()).updateOne(
+      query as Filter<T>,
+      update as UpdateFilter<T>,
+    );
     return { modifiedCount: result.modifiedCount };
   }
 
   async updateMany(query: Query, update: { $set?: Partial<T> }): Promise<{ modifiedCount: number }> {
-    const result = await (await this.getCollection()).updateMany(query, update);
+    const result = await (await this.getCollection()).updateMany(
+      query as Filter<T>,
+      update as UpdateFilter<T>,
+    );
     return { modifiedCount: result.modifiedCount };
   }
 
   async deleteOne(query: Query): Promise<{ deletedCount: number }> {
-    const result = await (await this.getCollection()).deleteOne(query);
+    const result = await (await this.getCollection()).deleteOne(query as Filter<T>);
     return { deletedCount: result.deletedCount };
   }
 
   async deleteMany(query: Query): Promise<{ deletedCount: number }> {
-    const result = await (await this.getCollection()).deleteMany(query);
+    const result = await (await this.getCollection()).deleteMany(query as Filter<T>);
     return { deletedCount: result.deletedCount };
   }
 }
@@ -391,13 +415,13 @@ function getLocalDB(): LocalDB {
 }
 
 export const localDB = {
-  collection<T extends Record<string, any> = any>(name: string): LocalCollection<T> {
+  collection<T extends Document = Document>(name: string): LocalCollection<T> {
     return getLocalDB().collection<T>(name);
   },
 };
 
 const appDatabase = {
-  collection<T extends Record<string, any> = any>(name: string): CollectionLike<T> {
+  collection<T extends Document = Document>(name: string): CollectionLike<T> {
     if (process.env.MONGODB_URI || process.env.VERCEL === "1") {
       return new MongoCollection<T>(name);
     }
@@ -422,9 +446,16 @@ export class ObjectId {
   toString(): string {
     return this.id;
   }
-  static isValid(id: any): boolean {
+  static isValid(id: unknown): boolean {
     return typeof id === "string" && id.trim().length > 0;
   }
+}
+
+export function buildNotebookIdQuery(userId: string, id: string): Query {
+  if (ObjectId.isValid(id)) {
+    return { userId, $or: [{ _id: id }, { _id: new ObjectId(id) }] };
+  }
+  return { userId, _id: id };
 }
 
 export default clientPromise;

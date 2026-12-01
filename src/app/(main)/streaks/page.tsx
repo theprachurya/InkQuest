@@ -3,10 +3,16 @@
 import { useState, useEffect } from "react";
 
 import { Panel } from "@/components/comic/Panel";
-import { SpeechBubble } from "@/components/comic/SpeechBubble";
+
+interface StreaksStats {
+  wellnessScore: number;
+  focusSessions: number;
+  focusMinutes: number;
+  breakCount: number;
+}
 
 export default function StreaksPage() {
-  const [stats, setStats] = useState<any>(null);
+  const [stats, setStats] = useState<StreaksStats | null>(null);
   const [heatmap, setHeatmap] = useState<Record<string, number>>({});
   const [loading, setLoading] = useState(true);
 
@@ -73,7 +79,7 @@ export default function StreaksPage() {
 
               {/* Today's Focus Card */}
               <Panel color="var(--surface)" className="text-on-surface transform rotate-1 brutal-shadow border-4 border-black-border p-6 relative">
-                <h2 className="font-headline-md text-2xl uppercase mb-6 border-b-4 border-black-border pb-2">Today's Focus</h2>
+                <h2 className="font-headline-md text-2xl uppercase mb-6 border-b-4 border-black-border pb-2">Today&apos;s Focus</h2>
                 <div className="flex flex-col gap-6 text-xl font-bold font-body-lg">
                   <div className="flex justify-between border-b-2 border-dashed border-black-border pb-2">
                     <span className="uppercase">Focus Sessions</span>
