@@ -10,6 +10,11 @@ export type Query = Record<string, unknown>;
 type SortOrder = Record<string, 1 | -1>;
 type Projection = Record<string, number>;
 
+export type UpdateSpec<T> = {
+  $set?: Partial<T>;
+  $inc?: Record<string, number>;
+};
+
 interface FindChain<T> {
   sort(sortOrder: SortOrder): FindChain<T>;
   limit(count: number): FindChain<T>;
@@ -22,8 +27,12 @@ interface CollectionLike<T extends Document = Document> {
   findOne(query?: Query): Promise<T | null>;
   insertOne(doc: Partial<T>): Promise<{ insertedId: string }>;
   insertMany(docs: Partial<T>[]): Promise<{ insertedIds: Record<number, string>; insertedCount: number }>;
-  updateOne(query: Query, update: { $set?: Partial<T> }): Promise<{ modifiedCount: number }>;
-  updateMany(query: Query, update: { $set?: Partial<T> }): Promise<{ modifiedCount: number }>;
+  updateOne(
+    query: Query,
+    update: UpdateSpec<T>,
+    options?: { upsert?: boolean },
+  ): Promise<{ modifiedCount: number; upsertedId?: string }>;
+  updateMany(query: Query, update: UpdateSpec<T>): Promise<{ modifiedCount: number }>;
   deleteOne(query: Query): Promise<{ deletedCount: number }>;
   deleteMany(query: Query): Promise<{ deletedCount: number }>;
 }
@@ -32,6 +41,20 @@ function toComparable(value: unknown): string | number {
   if (value instanceof Date) return value.toISOString();
   if (typeof value === "number") return value;
   return String(value ?? "");
+}
+
+function applyUpdate<T extends Document>(doc: T, update: UpdateSpec<T>): T {
+  const next: Record<string, unknown> = { ...doc };
+  if (update.$set) {
+    Object.assign(next, update.$set);
+  }
+  if (update.$inc) {
+    for (const [field, delta] of Object.entries(update.$inc)) {
+      const current = typeof next[field] === "number" ? (next[field] as number) : 0;
+      next[field] = current + delta;
+    }
+  }
+  return next as T;
 }
 
 class LocalCollection<T extends Document = Document> implements CollectionLike<T> {
@@ -45,7 +68,7 @@ class LocalCollection<T extends Document = Document> implements CollectionLike<T
 
   private getDocs(): T[] {
     const data = this.db.getData();
-    if (!data[this.name]) {
+    if (!Array.isArray(data[this.name])) {
       data[this.name] = [];
     }
     return data[this.name] as T[];
@@ -73,17 +96,19 @@ class LocalCollection<T extends Document = Document> implements CollectionLike<T
         Object.keys(condition).some((k) => k.startsWith("$"))
       ) {
         const op = condition as Record<string, unknown>;
-        if ("$gte" in op) {
-          if (toComparable(doc[key]) < toComparable(op.$gte)) return false;
-        }
-        if ("$lte" in op) {
-          if (toComparable(doc[key]) > toComparable(op.$lte)) return false;
-        }
+        if ("$gte" in op && toComparable(doc[key]) < toComparable(op.$gte)) return false;
+        if ("$gt" in op && toComparable(doc[key]) <= toComparable(op.$gt)) return false;
+        if ("$lte" in op && toComparable(doc[key]) > toComparable(op.$lte)) return false;
+        if ("$lt" in op && toComparable(doc[key]) >= toComparable(op.$lt)) return false;
+        if ("$ne" in op && toComparable(doc[key]) === toComparable(op.$ne)) return false;
         if ("$in" in op && Array.isArray(op.$in)) {
-          if (!op.$in.includes(doc[key])) return false;
+          const val = doc[key];
+          if (!op.$in.some((item) => item === val || String(item) === String(val))) return false;
         }
-        if ("$eq" in op) {
-          if (doc[key] !== op.$eq) return false;
+        if ("$eq" in op && doc[key] !== op.$eq) return false;
+        if ("$exists" in op) {
+          const exists = doc[key] !== undefined;
+          if (Boolean(op.$exists) !== exists) return false;
         }
       } else {
         const docVal = doc[key]?.toString();
@@ -187,27 +212,38 @@ class LocalCollection<T extends Document = Document> implements CollectionLike<T
     return { insertedIds, insertedCount: docs.length };
   }
 
-  async updateOne(query: Query, update: { $set?: Partial<T> }): Promise<{ modifiedCount: number }> {
+  async updateOne(
+    query: Query,
+    update: UpdateSpec<T>,
+    options?: { upsert?: boolean },
+  ): Promise<{ modifiedCount: number; upsertedId?: string }> {
     const all = this.getDocs();
     const idx = all.findIndex((d) => this.matches(d, query));
     if (idx !== -1) {
-      if (update.$set) {
-        all[idx] = { ...all[idx], ...update.$set };
-      }
+      all[idx] = applyUpdate(all[idx], update);
       this.db.save();
       return { modifiedCount: 1 };
+    }
+    if (options?.upsert) {
+      const base: Record<string, unknown> = {};
+      for (const [k, v] of Object.entries(query)) {
+        if (!k.startsWith("$") && (typeof v !== "object" || v === null)) {
+          base[k] = v;
+        }
+      }
+      const created = applyUpdate(base as T, update);
+      const { insertedId } = await this.insertOne(created);
+      return { modifiedCount: 0, upsertedId: insertedId };
     }
     return { modifiedCount: 0 };
   }
 
-  async updateMany(query: Query, update: { $set?: Partial<T> }): Promise<{ modifiedCount: number }> {
+  async updateMany(query: Query, update: UpdateSpec<T>): Promise<{ modifiedCount: number }> {
     const all = this.getDocs();
     let count = 0;
     for (let i = 0; i < all.length; i++) {
       if (this.matches(all[i], query)) {
-        if (update.$set) {
-          all[i] = { ...all[i], ...update.$set };
-        }
+        all[i] = applyUpdate(all[i], update);
         count++;
       }
     }
@@ -240,6 +276,24 @@ class LocalCollection<T extends Document = Document> implements CollectionLike<T
   }
 }
 
+const DEFAULT_COLLECTIONS: Record<string, Document[]> = {
+  users: [],
+  notebooks: [],
+  sourceFiles: [],
+  studyMaterials: [],
+  chunks: [],
+  topics: [],
+  flashcards: [],
+  assignments: [],
+  quizAttempts: [],
+  gradeCourses: [],
+  pomodoroSessions: [],
+  studyEvents: [],
+  journalEntries: [],
+  qaMessages: [],
+  usageCounters: [],
+};
+
 class LocalDB {
   private data: Record<string, Document[]> = {};
   private loaded = false;
@@ -255,24 +309,15 @@ class LocalDB {
     try {
       if (fs.existsSync(DB_FILE)) {
         const raw = fs.readFileSync(DB_FILE, "utf-8");
-        this.data = JSON.parse(raw) as Record<string, Document[]>;
+        const parsed = JSON.parse(raw) as Record<string, Document[]>;
+        this.data = { ...DEFAULT_COLLECTIONS, ...parsed };
       } else {
-        this.data = {
-          users: [],
-          notebooks: [],
-          sourceFiles: [],
-          chunks: [],
-          topics: [],
-          pomodoroSessions: [],
-          studyEvents: [],
-          journalEntries: [],
-          qaMessages: [],
-        };
+        this.data = structuredClone(DEFAULT_COLLECTIONS);
         this.save();
       }
     } catch (err) {
       console.error("LocalDB load error, initializing fresh DB:", err);
-      this.data = {};
+      this.data = structuredClone(DEFAULT_COLLECTIONS);
     }
     this.loaded = true;
   }
@@ -284,7 +329,12 @@ class LocalDB {
 
   save() {
     try {
-      fs.writeFileSync(DB_FILE, JSON.stringify(this.data, null, 2), "utf-8");
+      if (!fs.existsSync(DATA_DIR)) {
+        fs.mkdirSync(DATA_DIR, { recursive: true });
+      }
+      const tmpFile = `${DB_FILE}.${process.pid}.tmp`;
+      fs.writeFileSync(tmpFile, JSON.stringify(this.data, null, 2), "utf-8");
+      fs.renameSync(tmpFile, DB_FILE);
     } catch (err) {
       console.error("LocalDB save error:", err);
     }
@@ -296,12 +346,16 @@ class LocalDB {
 }
 
 class MongoCollection<T extends Document = Document> implements CollectionLike<T> {
-  constructor(private readonly name: string) {}
+  private readonly name: string;
+
+  constructor(name: string) {
+    this.name = name;
+  }
 
   private async getCollection(): Promise<Collection<T>> {
     const uri = process.env.MONGODB_URI;
     if (!uri) {
-      throw new Error("MONGODB_URI is required when Study Quest runs on Vercel.");
+      throw new Error("MONGODB_URI is required when InkQuest runs on Vercel.");
     }
 
     const client = await getMongoClient(uri);
@@ -362,15 +416,23 @@ class MongoCollection<T extends Document = Document> implements CollectionLike<T
     };
   }
 
-  async updateOne(query: Query, update: { $set?: Partial<T> }): Promise<{ modifiedCount: number }> {
+  async updateOne(
+    query: Query,
+    update: UpdateSpec<T>,
+    options?: { upsert?: boolean },
+  ): Promise<{ modifiedCount: number; upsertedId?: string }> {
     const result = await (await this.getCollection()).updateOne(
       query as Filter<T>,
       update as UpdateFilter<T>,
+      options,
     );
-    return { modifiedCount: result.modifiedCount };
+    return {
+      modifiedCount: result.modifiedCount,
+      upsertedId: result.upsertedId ? String(result.upsertedId) : undefined,
+    };
   }
 
-  async updateMany(query: Query, update: { $set?: Partial<T> }): Promise<{ modifiedCount: number }> {
+  async updateMany(query: Query, update: UpdateSpec<T>): Promise<{ modifiedCount: number }> {
     const result = await (await this.getCollection()).updateMany(
       query as Filter<T>,
       update as UpdateFilter<T>,
@@ -408,7 +470,7 @@ function getMongoClient(uri: string): Promise<MongoClient> {
 
 function getLocalDB(): LocalDB {
   if (process.env.VERCEL === "1") {
-    throw new Error("Configure MONGODB_URI in Vercel before using Study Quest.");
+    throw new Error("Configure MONGODB_URI in Vercel before using InkQuest.");
   }
   if (!globalDBState._localDB) globalDBState._localDB = new LocalDB();
   return globalDBState._localDB;
@@ -452,9 +514,6 @@ export class ObjectId {
 }
 
 export function buildNotebookIdQuery(userId: string, id: string): Query {
-  if (ObjectId.isValid(id)) {
-    return { userId, $or: [{ _id: id }, { _id: new ObjectId(id) }] };
-  }
   return { userId, _id: id };
 }
 

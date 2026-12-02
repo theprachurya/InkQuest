@@ -13,7 +13,7 @@ import DeleteNotebookButton from "./DeleteNotebookButton";
 export default async function NotebooksPage() {
   const session = await getServerSession(authOptions);
   if (!session || !session.user) {
-    redirect("/");
+    redirect("/auth");
   }
 
   const userId = session.user.id || session.user.email || "";
@@ -27,35 +27,39 @@ export default async function NotebooksPage() {
     .toArray();
 
   return (
-    <>
+    <div className="max-w-7xl mx-auto">
       <div className="flex flex-col md:flex-row justify-between items-start md:items-end mb-8 gap-4">
         <div>
           <span className="inline-block px-2 py-1 bg-tertiary text-on-tertiary font-label-mono text-label-mono uppercase border-2 border-black-border -skew-x-2 mb-2">
             Library Hub
           </span>
-          <h2
-            className="font-display-xl text-display-xl text-on-background -skew-x-4 uppercase tracking-tighter"
-            style={{ textShadow: "3px 3px 0 #bc000a" }}
-          >
+          <h2 className="font-display-xl text-4xl md:text-5xl text-primary -skew-x-4 uppercase tracking-tighter">
             STUDY PLANS
           </h2>
         </div>
         <Link href="/notebooks/new">
           <button className="flex items-center gap-2 bg-pow text-white font-headline-md text-headline-md py-3 px-6 border-4 border-black-border brutal-shadow sticker-hover transition-all -skew-x-2">
-            New Notebook
+            + New Study Plan
           </button>
         </Link>
       </div>
 
       {notebooks.length === 0 ? (
         <Panel color="var(--paper)" className="text-center py-20 flex flex-col items-center">
-          <SpeechBubble tailPosition="bottom-left" color="var(--combo)">
-            <h2 className="text-2xl font-bold mb-2">No plans yet!</h2>
+          <SpeechBubble tailPosition="bottom-left" color="var(--zap)">
+            <h2 className="text-2xl font-bold text-[#141414]">No plans yet!</h2>
           </SpeechBubble>
-          <p className="text-xl mb-8 font-body-md mt-4">Time to start a new learning adventure.</p>
-          <Link href="/notebooks/new">
-            <StickerButton color="var(--pow)">Get Started</StickerButton>
-          </Link>
+          <p className="text-xl mb-8 font-body-md mt-4">
+            Time to create a syllabus-backed study plan or load the sample workspace from Today.
+          </p>
+          <div className="flex flex-wrap gap-4 justify-center">
+            <Link href="/notebooks/new">
+              <StickerButton color="var(--pow)">Create Study Plan</StickerButton>
+            </Link>
+            <Link href="/today">
+              <StickerButton color="var(--bam)">Go to Command Center</StickerButton>
+            </Link>
+          </div>
         </Panel>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-8">
@@ -64,7 +68,7 @@ export default async function NotebooksPage() {
               "bg-secondary-fixed",
               "bg-tertiary-fixed",
               "bg-primary-fixed",
-              "bg-outline-variant",
+              "bg-surface-container-high",
             ];
             const accentStripes = [
               "radial-gradient(circle at 14px 14px, rgba(20,20,20,0.22) 2.5px, transparent 0)",
@@ -84,52 +88,75 @@ export default async function NotebooksPage() {
               .filter((e): e is { sub: string; days: number } => e.days !== null && e.days >= 0)
               .sort((a, b) => a.days - b.days);
             const nextExam = examCountdowns[0];
+            const nbId = String(nb._id);
 
             return (
               <div
-                key={String(nb._id)}
+                key={nbId}
                 className="bg-surface border-4 border-black-border brutal-shadow-card flex flex-col relative group transition-transform hover:-translate-y-1"
               >
-                <div className={`h-32 border-b-4 border-black-border relative overflow-hidden ${bgColorClass}`}>
+                <div className={`h-28 border-b-4 border-black-border relative overflow-hidden ${bgColorClass}`}>
                   <div
                     className="w-full h-full"
                     style={{ backgroundImage: bgPattern, backgroundSize: "24px 24px" }}
                   />
                   {nextExam && (
-                    <span className="absolute bottom-2 left-2 bg-zap text-ink font-label-mono text-xs font-bold px-2 py-0.5 border-2 border-black-border -skew-x-2 z-10">
+                    <span className="absolute bottom-2 left-2 bg-zap text-[#141414] font-label-mono text-xs font-bold px-2 py-0.5 border-2 border-black-border -skew-x-2 z-10">
                       EXAM IN {nextExam.days}D ({nextExam.sub})
                     </span>
                   )}
-                  <span className="absolute top-2 right-2 bg-white text-on-background font-label-mono text-label-mono px-2 py-1 border-2 border-black-border z-10">
+                  <span className="absolute top-2 right-2 bg-surface text-on-surface font-label-mono text-xs font-bold px-2 py-1 border-2 border-black-border z-10">
                     {subjectCount} {subjectCount === 1 ? "SUBJECT" : "SUBJECTS"} · {nb.hoursPerDay || 2}H/DAY
                   </span>
-                  <DeleteNotebookButton notebookId={String(nb._id)} />
                 </div>
+
                 <div className="p-4 flex-1 flex flex-col">
-                  <h3 className="font-headline-lg text-headline-lg-mobile md:text-headline-lg mb-2 -skew-x-2 truncate">
+                  <h3 className="font-headline-lg text-2xl mb-1 -skew-x-2 truncate">
                     {nb.title}
                   </h3>
-                  <div className="font-body-md text-on-surface-variant mb-6 line-clamp-2">
-                    {nb.description || "No description provided."}
+                  <div className="font-body-md text-sm text-on-surface-variant mb-4 line-clamp-2">
+                    {nb.description || (nb.subjects || []).join(" · ")}
                   </div>
-                  <div className="mt-auto">
-                    <div className="flex justify-between items-end mb-1">
-                      <span className="font-label-mono text-label-mono">Progress</span>
-                      <span className="font-label-mono text-label-mono">
-                        {analytics.progressPct}% ({analytics.completedSessions}/{analytics.totalSessions})
-                      </span>
+
+                  <div className="mt-auto space-y-3">
+                    <div>
+                      <div className="flex justify-between items-end mb-1">
+                        <span className="font-label-mono text-xs uppercase font-bold">Progress</span>
+                        <span className="font-label-mono text-xs font-bold">
+                          {analytics.progressPct}% ({analytics.completedSessions}/{analytics.totalSessions})
+                        </span>
+                      </div>
+                      <div className="h-5 w-full bg-background border-4 border-black-border">
+                        <div
+                          className="h-full bg-streak border-r-2 border-black-border halftone-progress"
+                          style={{ width: `${analytics.progressPct}%` }}
+                        />
+                      </div>
                     </div>
-                    <div className="h-6 w-full bg-white border-4 border-black-border mb-4">
-                      <div
-                        className="h-full bg-streak border-r-4 border-black-border halftone-progress"
-                        style={{ width: `${analytics.progressPct}%` }}
-                      />
+
+                    <div className="flex flex-wrap gap-1.5 font-label-mono text-[11px]">
+                      <Link href={`/notebooks/${nbId}/flashcards`} className="border-2 border-black-border px-2 py-0.5 bg-surface-container hover:bg-zap hover:text-[#141414] font-bold">
+                        Flashcards
+                      </Link>
+                      <Link href={`/notebooks/${nbId}/quiz`} className="border-2 border-black-border px-2 py-0.5 bg-surface-container hover:bg-zap hover:text-[#141414] font-bold">
+                        Quiz
+                      </Link>
+                      <Link href={`/notebooks/${nbId}/materials`} className="border-2 border-black-border px-2 py-0.5 bg-surface-container hover:bg-zap hover:text-[#141414] font-bold">
+                        Notes/PDF
+                      </Link>
+                      <Link href={`/notebooks/${nbId}/qa`} className="border-2 border-black-border px-2 py-0.5 bg-surface-container hover:bg-zap hover:text-[#141414] font-bold">
+                        Tutor
+                      </Link>
                     </div>
-                    <Link href={`/notebooks/${String(nb._id)}`}>
-                      <button className="w-full bg-secondary text-white font-headline-md text-headline-md py-2 border-4 border-black-border brutal-shadow sticker-hover transition-all uppercase">
-                        OPEN
-                      </button>
-                    </Link>
+
+                    <div className="flex gap-2">
+                      <Link href={`/notebooks/${nbId}`} className="flex-1">
+                        <button className="w-full bg-secondary text-white font-headline-md text-headline-md py-2 border-4 border-black-border brutal-shadow sticker-hover transition-all uppercase">
+                          OPEN PLAN
+                        </button>
+                      </Link>
+                      <DeleteNotebookButton notebookId={nbId} />
+                    </div>
                   </div>
                 </div>
               </div>
@@ -137,6 +164,6 @@ export default async function NotebooksPage() {
           })}
         </div>
       )}
-    </>
+    </div>
   );
 }

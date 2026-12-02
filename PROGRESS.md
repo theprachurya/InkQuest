@@ -1,20 +1,22 @@
 # Project Progress
 
-## Product scope
-- [x] Keep the notebook-centered study planner, focus timer, journal, streaks, Q&A, and mind map in one app.
-- [x] Add per-subject priority, exam date, and topic/chapter inputs to plan generation.
-- [x] Make the no-key / AI-failure fallback cover the full plan range, respect off-days, and distribute sessions using subject difficulty, priority, and exam proximity.
-- [ ] Add a dedicated assignment board, editable calendar events, reminders, and course-material ingestion as separate follow-up phases.
+## Student Platform & Product Scope
+- [x] Unified Student Command Center (`/today`) with daily study queue, due flashcards, open tasks, focus streak, and missed-block alerts.
+- [x] PDF, DOCX, Markdown, and plain-text syllabus & course material ingestion (`pdf-parse` + `mammoth`) with chunked RAG retrieval citations.
+- [x] Practice Quiz Generator & Grader (`/notebooks/[id]/quiz`) with attempt history and 1-click missed-question export to SM-2 flashcards.
+- [x] Assignments & Deadlines Board (`/assignments`) and Weighted Grade / Final Score / GPA Predictor (`/grades`, 4.0 & 10.0 scales).
+- [x] Schedule block creation, deletion, and **Adaptive Reschedule Missed** forward planning alongside FullCalendar + `.ics` export (including linked tasks).
+- [x] 1-click isolated Demo Student Workspace (`/api/auth/demo`), notebook-linked Pomodoro focus timer, per-subject streak breakdown, and CSV/JSON backup export.
+- [x] Settings support for both shared server `GEMINI_API_KEY` (with daily per-user usage quota) and per-account BYOK Gemini keys + live connection verification.
 
-## Storage and deployment
-- [x] Preserve local JSON storage for local development.
-- [x] Add MongoDB-backed persistence for hosted deployments with a globally cached client and a small connection pool.
-- [x] Require MongoDB configuration on Vercel instead of silently writing to an ephemeral deployment filesystem.
-- [x] Document local setup, production environment variables, and Vercel project settings.
-- [ ] Create/configure the Atlas database and add secrets to Vercel; this requires account-side credentials.
-- [ ] Deploy and smoke-test authentication and saved data in a live Vercel environment.
+## Storage and Deployment
+- [x] Unified persistence in `src/lib/db.ts` (`LocalDB` atomic `.tmp` writes locally; `MongoCollection` via `MONGODB_URI` in hosted/Vercel environments; `settings` migrated out of legacy `data/users.json`).
+- [x] Require `MONGODB_URI` on Vercel (`VERCEL=1`) with actionable configuration errors instead of writing to ephemeral serverless filesystems.
+- [ ] Configure live MongoDB Atlas cluster and Vercel environment secrets (`MONGODB_URI`, `NEXTAUTH_SECRET`, `NEXTAUTH_URL`, optional `GEMINI_API_KEY`); requires external credentials.
+- [ ] Smoke-test real Gemini API generation & MongoDB Atlas persistence on deployed Vercel instance.
 
 ## Verification
-- [x] `pnpm build` compiles and passes TypeScript checks.
-- [x] `pnpm lint` passes cleanly.
-- [x] `pnpm test` passes planner, analytics, normalization, and `.ics` export unit tests.
+- [x] `npm test` — 17 unit tests across 5 suites (`db`, `materials-quiz-grades`, `planner`, `sm2`, `topics`) pass.
+- [x] `npm run lint` — 0 ESLint errors.
+- [x] `npm run build` — compiles cleanly across all 31 App Router pages/API routes.
+- [x] Headless Chromium E2E UI walk across all 16 routes + interactive flows passes with 0 console/runtime/network errors.

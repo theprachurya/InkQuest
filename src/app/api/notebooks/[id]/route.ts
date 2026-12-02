@@ -59,7 +59,15 @@ export async function DELETE(
       return NextResponse.json({ error: "Notebook not found or not authorized" }, { status: 404 });
     }
 
-    await db.collection("qaMessages").deleteMany({ notebookId: id });
+    await Promise.all([
+      db.collection("qaMessages").deleteMany({ userId, notebookId: id }),
+      db.collection("flashcards").deleteMany({ userId, notebookId: id }),
+      db.collection("studyMaterials").deleteMany({ userId, notebookId: id }),
+      db.collection("chunks").deleteMany({ userId, notebookId: id }),
+      db.collection("quizAttempts").deleteMany({ userId, notebookId: id }),
+      db.collection("assignments").updateMany({ userId, notebookId: id }, { $set: { notebookId: "" } }),
+    ]);
+
     return NextResponse.json({ success: true });
   } catch (err) {
     console.error("Delete notebook error:", err);

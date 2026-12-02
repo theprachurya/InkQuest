@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth/next";
 import { authOptions } from "@/lib/auth";
 import clientPromise, { buildNotebookIdQuery } from "@/lib/db";
-import { generateContent, isGeminiConfigured } from "@/lib/gemini";
+import { generateContent, resolveGeminiConfig } from "@/lib/gemini";
 import type { NotebookRecord } from "@/lib/planner";
 import { mergeTopicsIntoNotebook } from "@/lib/topics";
 
@@ -32,10 +32,12 @@ export async function GET(
     const topics = notebook.subjects?.length ? notebook.subjects : ["General Concepts"];
 
     let markdown = "";
-    if (isGeminiConfigured()) {
+    const aiConfig = await resolveGeminiConfig(userId);
+    if (aiConfig.apiKey) {
       try {
         const prompt = `Generate a hierarchical study mindmap in clean Markdown format for the study plan "${notebook.title}".
 Subjects/Topics: ${topics.join(", ")}
+Subtopics: ${JSON.stringify(notebook.topicsBySubject || {})}
 Description: ${notebook.description || "General study"}
 ${notebook.generatedGuide ? `Study Guide: ${notebook.generatedGuide}` : ""}
 
@@ -53,6 +55,7 @@ Keep it concise, clear, and structured. Do not include markdown code block ticks
         const aiResponse = await generateContent(
           prompt,
           "You are an expert at creating structured visual mind maps in clean markdown outline syntax.",
+          { userId },
         );
         markdown = aiResponse.replace(/```markdown/g, "").replace(/```/g, "").trim();
       } catch (e) {

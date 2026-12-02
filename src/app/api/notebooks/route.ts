@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth/next";
 import { authOptions } from "@/lib/auth";
 import clientPromise from "@/lib/db";
-import { GEMINI_MODEL, getGeminiClient } from "@/lib/gemini";
+import { generateContent, resolveGeminiConfig } from "@/lib/gemini";
 import {
   buildFallbackSchedule,
   DAY_MS,
@@ -27,7 +27,7 @@ const CreateNotebookSchema = z.object({
   offDays: z.array(z.enum(["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"])).default([]),
   classSchedule: z.string().optional(),
   learningGoal: z.string().optional(),
-  sourceNotes: z.string().max(12000, "Notes must be 12,000 characters or less").optional(),
+  sourceNotes: z.string().max(18000, "Notes must be 18,000 characters or less").optional(),
   subjectDifficulties: z.record(z.string(), z.string()).optional(),
   subjectPriorities: z.record(z.string(), z.enum(["low", "medium", "high"])).optional(),
   subjectExamDates: z.record(z.string(), z.string()).optional(),
@@ -98,8 +98,8 @@ export async function POST(req: NextRequest) {
     let resourcesText = "";
     let scheduleObj = null;
 
-    const aiClient = getGeminiClient();
-    if (aiClient) {
+    const aiConfig = await resolveGeminiConfig(userId);
+    if (aiConfig.apiKey) {
       const systemMsg =
         "You are an expert study-planning assistant. Respond with STRICT JSON only. Keys: " +
         "learning_guide (string), resources (string), schedule (object mapping YYYY-MM-DD -> array of blocks {start_time:'HH:MM', end_time:'HH:MM', subject, task}). " +
@@ -118,17 +118,16 @@ export async function POST(req: NextRequest) {
         `Hours/day: ${data.hoursPerDay}\n` +
         `Off-days: ${data.offDays.join(", ")}\n` +
         `Learning goal: ${data.learningGoal || ""}\n` +
-        (data.sourceNotes ? `Syllabus / Source Notes:\n${data.sourceNotes.slice(0, 3000)}\n\n` : "\n") +
+        (data.sourceNotes ? `Syllabus / Source Notes:\n${data.sourceNotes.slice(0, 3500)}\n\n` : "\n") +
         "Output strictly the JSON object with the three keys described.";
 
       try {
-        const response = await aiClient.models.generateContent({
-          model: GEMINI_MODEL,
-          contents: userMsg,
-          config: { systemInstruction: systemMsg, responseMimeType: "application/json" },
+        const raw = await generateContent(userMsg, systemMsg, {
+          userId,
+          responseMimeType: "application/json",
         });
 
-        const parsed = extractJsonFromText(response.text || "");
+        const parsed = extractJsonFromText(raw || "");
         if (parsed) {
           guideText = typeof parsed.learning_guide === "string" ? parsed.learning_guide : "";
           resourcesText = typeof parsed.resources === "string" ? parsed.resources : "";
@@ -145,7 +144,7 @@ export async function POST(req: NextRequest) {
       scheduleObj = buildFallbackSchedule(data, subjectsList);
       guideText =
         guideText ||
-        "A balanced fallback plan using your available days, subject priorities, exam dates, and topic list.";
+        "A balanced adaptive study plan weighted by subject priorities, difficulty tiers, exam proximity, and topic progression.";
     }
 
     const client = await clientPromise;

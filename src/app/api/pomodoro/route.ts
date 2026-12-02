@@ -8,6 +8,7 @@ interface PomodoroRecord {
   _id?: string;
   userId: string;
   notebookId: string | null;
+  subject?: string;
   durationMinutes: number;
   mode: string;
   completed: boolean;
@@ -20,6 +21,7 @@ interface StudyEventRecord {
   date: string;
   durationMinutes: number;
   type: string;
+  subject?: string;
 }
 
 export async function POST(req: NextRequest) {
@@ -33,6 +35,7 @@ export async function POST(req: NextRequest) {
   try {
     const data = (await req.json()) as {
       notebookId?: string;
+      subject?: string;
       durationMinutes?: number;
       minutes?: number;
       mode?: string;
@@ -43,6 +46,7 @@ export async function POST(req: NextRequest) {
 
     const mins = data.durationMinutes ?? data.minutes;
     const sessionMode = data.mode ?? data.type;
+    const subject = data.subject?.trim() || "General Focus";
 
     if (typeof mins !== "number" || !sessionMode) {
       return NextResponse.json({ error: "Invalid data" }, { status: 400 });
@@ -54,6 +58,7 @@ export async function POST(req: NextRequest) {
     const pomodoroResult = await db.collection<PomodoroRecord>("pomodoroSessions").insertOne({
       userId,
       notebookId: data.notebookId || null,
+      subject,
       durationMinutes: mins,
       mode: sessionMode,
       completed: data.completed ?? true,
@@ -68,6 +73,7 @@ export async function POST(req: NextRequest) {
         date: today,
         durationMinutes: mins,
         type: "focus",
+        subject,
       });
     }
 

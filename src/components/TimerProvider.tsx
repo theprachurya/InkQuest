@@ -19,6 +19,9 @@ interface TimerContextType {
   ambientVolume: number;
   isMuted: boolean;
   spokenAlert: boolean;
+  linkedNotebookId: string;
+  linkedSubject: string;
+  setLinkedFocusTarget: (notebookId: string, subject: string) => void;
   setIsActive: (val: boolean) => void;
   setTimeLeft: (val: number | ((prev: number) => number)) => void;
   setSessionType: (val: SessionType) => void;
@@ -39,6 +42,9 @@ export function TimerProvider({ children }: { children: React.ReactNode }) {
   const [timeLeft, setTimeLeft] = useState(25 * 60);
   const [isActive, setIsActive] = useState(false);
 
+  const [linkedNotebookId, setLinkedNotebookId] = useState("");
+  const [linkedSubject, setLinkedSubject] = useState("General Focus");
+
   const [ambientTrack, setAmbientTrack] = useState<AmbientTrackId>("off");
   const [ambientVolume, setAmbientVolumeState] = useState(0.5);
   const [isMuted, setIsMuted] = useState(false);
@@ -48,6 +54,11 @@ export function TimerProvider({ children }: { children: React.ReactNode }) {
   const completedFiredRef = useRef<boolean>(false);
   const audioElRef = useRef<HTMLAudioElement | null>(null);
   const synthRef = useRef<{ setVolume: (v: number) => void; stop: () => void } | null>(null);
+
+  const setLinkedFocusTarget = useCallback((notebookId: string, subject: string) => {
+    setLinkedNotebookId(notebookId);
+    setLinkedSubject(subject || "General Focus");
+  }, []);
 
   const stopAllAudio = useCallback(() => {
     if (audioElRef.current) {
@@ -80,12 +91,9 @@ export function TimerProvider({ children }: { children: React.ReactNode }) {
     });
   }, []);
 
-  const selectAmbientTrack = useCallback(
-    (track: AmbientTrackId) => {
-      setAmbientTrack((prev) => (prev === track ? "off" : track));
-    },
-    [],
-  );
+  const selectAmbientTrack = useCallback((track: AmbientTrackId) => {
+    setAmbientTrack((prev) => (prev === track ? "off" : track));
+  }, []);
 
   const setAmbientVolume = useCallback((vol: number) => {
     const clamped = Math.max(0, Math.min(1, vol));
@@ -96,7 +104,6 @@ export function TimerProvider({ children }: { children: React.ReactNode }) {
     setIsMuted((prev) => !prev);
   }, []);
 
-  // Manage ambient audio playback cleanly across route changes
   useEffect(() => {
     stopAllAudio();
     if (ambientTrack === "off") return;
@@ -124,7 +131,6 @@ export function TimerProvider({ children }: { children: React.ReactNode }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ambientTrack, stopAllAudio]);
 
-  // Apply volume/mute updates without restarting playback
   useEffect(() => {
     const effectiveVolume = isMuted ? 0 : ambientVolume;
     if (audioElRef.current) {
@@ -135,14 +141,12 @@ export function TimerProvider({ children }: { children: React.ReactNode }) {
     }
   }, [ambientVolume, isMuted]);
 
-  // Global event bridge so Spacebar shortcut toggles timer cleanly
   useEffect(() => {
     const onToggleEvent = () => toggleTimer();
     window.addEventListener("inkquest:toggle-timer", onToggleEvent);
     return () => window.removeEventListener("inkquest:toggle-timer", onToggleEvent);
   }, [toggleTimer]);
 
-  // Drift-free pure countdown tick (never performs side effects inside setState updater)
   useEffect(() => {
     if (!isActive) return;
 
@@ -161,7 +165,6 @@ export function TimerProvider({ children }: { children: React.ReactNode }) {
     };
   }, [isActive]);
 
-  // Guarded completion effect outside updater so React StrictMode double-invocations never double-log sessions
   useEffect(() => {
     if (!isActive || timeLeft > 0 || completedFiredRef.current) return;
     completedFiredRef.current = true;
@@ -173,13 +176,15 @@ export function TimerProvider({ children }: { children: React.ReactNode }) {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
+        notebookId: linkedNotebookId || undefined,
+        subject: linkedSubject || "General Focus",
         durationMinutes: Math.round(initialTime / 60),
         mode: sessionType,
         completed: true,
       }),
     }).catch(console.error);
     return () => window.cancelAnimationFrame(raf);
-  }, [isActive, timeLeft, initialTime, sessionType, isMuted, spokenAlert]);
+  }, [isActive, timeLeft, initialTime, sessionType, isMuted, spokenAlert, linkedNotebookId, linkedSubject]);
 
   return (
     <TimerContext.Provider
@@ -192,6 +197,9 @@ export function TimerProvider({ children }: { children: React.ReactNode }) {
         ambientVolume,
         isMuted,
         spokenAlert,
+        linkedNotebookId,
+        linkedSubject,
+        setLinkedFocusTarget,
         setIsActive,
         setTimeLeft,
         setSessionType,

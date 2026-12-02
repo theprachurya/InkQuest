@@ -11,12 +11,19 @@ type Message = {
   citations?: string[];
 };
 
+const STARTER_PROMPTS = [
+  "Summarize the hardest concepts from my notes",
+  "Give me 3 practice questions with step-by-step answers",
+  "Explain common exam pitfalls in this subject",
+];
+
 export default function QaPage() {
   const [messages, setMessages] = useState<Message[]>([]);
   const [inputValue, setInputValue] = useState("");
   const [isGenerating, setIsGenerating] = useState(false);
   const [useWebSearch, setUseWebSearch] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
+  const msgCounterRef = useRef(0);
 
   const params = useParams();
   const questId = params.id as string;
@@ -50,14 +57,14 @@ export default function QaPage() {
     scrollToBottom();
   }, [messages]);
 
-  const handleSendMessage = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!inputValue.trim() || isGenerating) return;
+  const submitPrompt = async (promptText: string) => {
+    if (!promptText.trim() || isGenerating) return;
 
+    msgCounterRef.current += 1;
     const userMessage: Message = {
-      id: Date.now().toString(),
+      id: `u_${msgCounterRef.current}`,
       role: "user",
-      content: inputValue,
+      content: promptText,
     };
 
     setMessages((prev) => [...prev, userMessage]);
@@ -79,8 +86,9 @@ export default function QaPage() {
 
       const data = await res.json();
 
+      msgCounterRef.current += 1;
       const assistantMessage: Message = {
-        id: (Date.now() + 1).toString(),
+        id: `a_${msgCounterRef.current}`,
         role: "assistant",
         content: data.reply || data.answer || "No response received.",
         citations: data.citations,
@@ -89,10 +97,12 @@ export default function QaPage() {
       setMessages((prev) => [...prev, assistantMessage]);
     } catch (error) {
       console.error(error);
+      msgCounterRef.current += 1;
       const errorMessage: Message = {
-        id: (Date.now() + 1).toString(),
+        id: `e_${msgCounterRef.current}`,
         role: "assistant",
-        content: "Oops! An error occurred while generating a response. Please verify your connection or API key and try again.",
+        content:
+          "Oops! An error occurred while generating a response. Verify your network or Gemini API key in Config and try again.",
       };
       setMessages((prev) => [...prev, errorMessage]);
     } finally {
@@ -100,19 +110,56 @@ export default function QaPage() {
     }
   };
 
+  const handleSendMessage = async (e: React.FormEvent) => {
+    e.preventDefault();
+    await submitPrompt(inputValue);
+  };
+
+  const handleClearChat = async () => {
+    setMessages([]);
+    await fetch(`/api/qa?notebookId=${encodeURIComponent(questId)}`, { method: "DELETE" });
+  };
+
   return (
-    <div className="h-full border-4 border-black-border bg-surface brutal-shadow flex flex-col overflow-hidden relative">
+    <div className="min-h-[520px] max-h-[75vh] border-4 border-black-border bg-surface brutal-shadow flex flex-col overflow-hidden relative">
+      <div className="px-4 py-2 border-b-4 border-black-border bg-surface-container flex items-center justify-between">
+        <span className="font-label-mono text-xs uppercase font-bold text-on-surface-variant">
+          Notes-Grounded Study Mentor (RAG Citations)
+        </span>
+        {messages.length > 0 && (
+          <button
+            type="button"
+            onClick={() => void handleClearChat()}
+            className="font-label-mono text-xs uppercase font-bold text-error hover:underline"
+          >
+            Clear History
+          </button>
+        )}
+      </div>
+
       {messages.length === 0 ? (
-        <div className="flex-1 flex flex-col items-center justify-center text-center p-6">
-          <span className="material-symbols-outlined text-6xl text-on-surface-variant opacity-50 mb-4">
+        <div className="flex-1 flex flex-col items-center justify-center text-center p-6 gap-4">
+          <span className="material-symbols-outlined text-6xl text-on-surface-variant opacity-50">
             forum
           </span>
-          <h2 className="font-headline-lg text-headline-lg text-on-surface-variant opacity-50 uppercase">
+          <h2 className="font-headline-lg text-2xl text-on-surface uppercase">
             AI Study Mentor
           </h2>
-          <p className="font-body-lg text-on-surface-variant opacity-70 mt-2 max-w-md">
-            Ask any question about your subjects, topics, problem sets, or study schedule!
+          <p className="font-body-md text-on-surface-variant max-w-md">
+            Ask questions about your subjects, uploaded PDFs, or problem sets — grounded directly in your notebook materials.
           </p>
+          <div className="flex flex-wrap justify-center gap-2 max-w-lg pt-2">
+            {STARTER_PROMPTS.map((p) => (
+              <button
+                key={p}
+                type="button"
+                onClick={() => void submitPrompt(p)}
+                className="border-2 border-black-border bg-zap text-[#141414] px-3 py-1.5 font-label-mono text-xs font-bold hover:brightness-95"
+              >
+                {p}
+              </button>
+            ))}
+          </div>
         </div>
       ) : (
         <div className="flex-1 overflow-y-auto p-6 space-y-6">
@@ -128,7 +175,7 @@ export default function QaPage() {
                 >
                   <div
                     className={`font-body-md whitespace-pre-wrap ${
-                      msg.role === "user" ? "text-white font-bold" : "text-ink font-bold"
+                      msg.role === "user" ? "text-white font-bold" : "text-on-surface font-bold"
                     }`}
                   >
                     {msg.content}
@@ -142,7 +189,7 @@ export default function QaPage() {
                     {msg.citations.map((cite, idx) => (
                       <span
                         key={idx}
-                        className="bg-zap text-ink border-2 border-ink px-2 py-0.5 text-xs font-label-mono font-bold -skew-x-2 shadow-[2px_2px_0px_0px_#141414]"
+                        className="bg-zap text-[#141414] border-2 border-black-border px-2 py-0.5 text-xs font-label-mono font-bold -skew-x-2"
                       >
                         {cite}
                       </span>
@@ -165,7 +212,6 @@ export default function QaPage() {
         </div>
       )}
 
-      {/* Input Area */}
       <div className="p-4 border-t-4 border-black-border bg-surface-container-low shrink-0 flex flex-col gap-2">
         <div className="flex items-center justify-between px-1">
           <label className="flex items-center gap-2 cursor-pointer select-none">
@@ -176,15 +222,15 @@ export default function QaPage() {
               className="w-4 h-4 accent-pow cursor-pointer"
             />
             <span className="font-label-mono text-xs uppercase font-bold text-on-surface">
-              Augment with Web Search
+              Augment with Web Search (Tavily)
             </span>
           </label>
           <span className="font-label-mono text-xs text-on-surface-variant">
-            Shift + Enter for new line
+            Cmd/Ctrl + Enter to send
           </span>
         </div>
 
-        <form onSubmit={handleSendMessage} className="flex gap-4">
+        <form onSubmit={handleSendMessage} className="flex gap-3">
           <input
             type="text"
             value={inputValue}
@@ -195,18 +241,16 @@ export default function QaPage() {
                 e.currentTarget.form?.requestSubmit();
               }
             }}
-            placeholder="Ask your AI mentor a question about your study plan or notes... (Cmd+Enter)"
+            placeholder="Ask your AI mentor about your study plan or uploaded notes..."
             disabled={isGenerating}
-            className="flex-1 border-4 border-black-border p-3 font-body-md text-lg outline-none focus:ring-4 ring-pow disabled:opacity-50"
+            className="flex-1 border-4 border-black-border p-3 font-body-md text-base bg-surface outline-none focus:ring-4 ring-pow disabled:opacity-50"
           />
           <button
             type="submit"
             disabled={isGenerating || !inputValue.trim()}
             className="bg-pow text-white px-6 border-4 border-black-border brutal-shadow sticker-hover transition-transform font-headline-md uppercase -skew-x-2 disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center"
           >
-            <span className="material-symbols-outlined" style={{ fontVariationSettings: "'FILL' 1" }}>
-              send
-            </span>
+            <span className="material-symbols-outlined">send</span>
           </button>
         </form>
       </div>

@@ -2,7 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth/next";
 import { authOptions } from "@/lib/auth";
 import clientPromise, { buildNotebookIdQuery } from "@/lib/db";
-import { generateContent, isGeminiConfigured } from "@/lib/gemini";
+import { generateContent, resolveGeminiConfig } from "@/lib/gemini";
+import { retrieveRelevantChunks, type MaterialChunkRecord } from "@/lib/materials";
 import type { NotebookRecord } from "@/lib/planner";
 
 interface QaMessageRecord {
@@ -85,27 +86,33 @@ export async function POST(req: NextRequest) {
       createdAt: new Date(),
     });
 
+    const notebook = await db
+      .collection<NotebookRecord>("notebooks")
+      .findOne(buildNotebookIdQuery(userId, notebookId));
+
+    const chunks = await db
+      .collection<MaterialChunkRecord>("chunks")
+      .find({ userId, notebookId })
+      .toArray();
+
+    const excerpts = retrieveRelevantChunks(message, chunks, notebook?.sourceNotes, 4);
+    const citations: string[] = excerpts.map((e) => e.citation);
+
     let planContext = "";
-    try {
-      const notebook = await db
-        .collection<NotebookRecord>("notebooks")
-        .findOne(buildNotebookIdQuery(userId, notebookId));
-      if (notebook) {
-        planContext =
-          `Study Plan Title: ${notebook.title}\n` +
-          `Subjects: ${Array.isArray(notebook.subjects) ? notebook.subjects.join(", ") : notebook.subjects}\n` +
-          `Difficulty: ${JSON.stringify(notebook.difficulty || {})}\n` +
-          `Learning Goal: ${notebook.learningGoal || "Not specified"}\n` +
-          (notebook.sourceNotes ? `Student Syllabus & Notes:\n${notebook.sourceNotes.slice(0, 3000)}\n` : "") +
-          `Learning Guide / Outline: ${notebook.generatedGuide || ""}`;
-      }
-    } catch (e) {
-      console.error("Error fetching notebook context:", e);
+    if (notebook) {
+      planContext =
+        `Study Plan Title: ${notebook.title}\n` +
+        `Subjects: ${Array.isArray(notebook.subjects) ? notebook.subjects.join(", ") : notebook.subjects}\n` +
+        `Topics: ${JSON.stringify(notebook.topicsBySubject || {})}\n` +
+        `Difficulty: ${JSON.stringify(notebook.difficulty || {})}\n` +
+        `Learning Goal: ${notebook.learningGoal || "Not specified"}\n` +
+        (excerpts.length > 0
+          ? `Retrieved Course Material Excerpts:\n${excerpts.map((e) => `[${e.citation}]: ${e.content}`).join("\n\n")}\n`
+          : "") +
+        `Learning Guide / Outline: ${notebook.generatedGuide || ""}`;
     }
 
     let webContext = "";
-    const citations: string[] = [];
-
     if (useWebSearch && process.env.TAVILY_API_KEY) {
       try {
         const tavilyRes = await fetch("https://api.tavily.com/search", {
@@ -136,19 +143,38 @@ export async function POST(req: NextRequest) {
 
     const systemInstruction = `You are an expert AI Study Mentor and academic tutor.
 Help the student learn, understand concepts, solve problems, and optimize their study workflow.
-Be clear, pedagogical, encouraging, and provide step-by-step explanations when suitable.
+Cite relevant source excerpts using their [source §section] tags when applicable.
+Be clear, pedagogical, encouraging, and provide step-by-step explanations.
 
-Student's Current Study Plan Information:
+Student's Current Study Plan & Material Context:
 ${planContext || "General Study Session"}
 
 ${webContext}`;
 
     let replyText = "";
-    if (isGeminiConfigured()) {
-      replyText = await generateContent(message, systemInstruction);
-    } else {
+    const aiConfig = await resolveGeminiConfig(userId);
+    if (aiConfig.apiKey) {
+      try {
+        replyText = await generateContent(message, systemInstruction, { userId });
+      } catch (err) {
+        console.error("Gemini QA error, falling back to grounded offline tutor:", err);
+      }
+    }
+
+    if (!replyText) {
+      const subjectsStr = (notebook?.subjects || []).join(", ") || "your study plan";
+      const excerptSection =
+        excerpts.length > 0
+          ? `\n\nMatched from your course materials & notes:\n${excerpts
+              .map((e) => `• [${e.citation}] ${e.content.slice(0, 260)}${e.content.length > 260 ? "..." : ""}`)
+              .join("\n")}`
+          : "\n\nTip: Upload PDF/DOCX/TXT notes in the Materials & Notes tab so I can cite exact passages for every topic.";
+
       replyText =
-        "Gemini API key is not configured yet. Add GEMINI_API_KEY in your environment variables to enable live AI tutor replies for your study plan.";
+        `Here is a study-grounded breakdown for "${notebook?.title || "your notebook"}" (${subjectsStr}):${excerptSection}\n\n` +
+        `Next active-recall steps:\n` +
+        `1. Test yourself without looking at notes using the Practice Quiz or SM-2 Flashcards tab.\n` +
+        `2. To unlock live generative Gemini tutoring, add your Gemini API key in Config → Gemini AI Integration (or set GEMINI_API_KEY).`;
     }
 
     await db.collection<QaMessageRecord>("qaMessages").insertOne({
@@ -168,5 +194,27 @@ ${webContext}`;
     const message = error instanceof Error ? error.message : "Failed to process question";
     console.error("QA Error:", error);
     return NextResponse.json({ error: message }, { status: 500 });
+  }
+}
+
+export async function DELETE(req: NextRequest) {
+  const session = await getServerSession(authOptions);
+  if (!session || !session.user) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+
+  const userId = session.user.id || session.user.email || "";
+  const notebookId = req.nextUrl.searchParams.get("notebookId") || "";
+  if (!notebookId) {
+    return NextResponse.json({ error: "notebookId is required" }, { status: 400 });
+  }
+
+  try {
+    const client = await clientPromise;
+    await client.db().collection("qaMessages").deleteMany({ userId, notebookId });
+    return NextResponse.json({ ok: true });
+  } catch (err) {
+    console.error("QA DELETE error:", err);
+    return NextResponse.json({ error: "Failed to clear chat history" }, { status: 500 });
   }
 }

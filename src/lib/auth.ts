@@ -1,3 +1,6 @@
+import crypto from "node:crypto";
+import fs from "node:fs";
+import path from "node:path";
 import type { NextAuthOptions } from "next-auth";
 import CredentialsProvider from "next-auth/providers/credentials";
 import GoogleProvider from "next-auth/providers/google";
@@ -12,6 +15,29 @@ type CredentialUser = {
   image?: string;
   passwordHash?: string;
 };
+
+function getAuthSecret(): string | undefined {
+  if (process.env.NEXTAUTH_SECRET?.trim()) {
+    return process.env.NEXTAUTH_SECRET.trim();
+  }
+  if (process.env.VERCEL === "1") {
+    return undefined;
+  }
+  const secretFile = path.join(process.cwd(), "data", ".local_auth_secret");
+  try {
+    if (fs.existsSync(secretFile)) {
+      const existing = fs.readFileSync(secretFile, "utf-8").trim();
+      if (existing.length >= 16) return existing;
+    }
+    const dir = path.dirname(secretFile);
+    if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+    const created = crypto.randomBytes(32).toString("hex");
+    fs.writeFileSync(secretFile, created, "utf-8");
+    return created;
+  } catch {
+    return crypto.createHash("sha256").update(process.cwd()).digest("hex");
+  }
+}
 
 const providers: NextAuthOptions["providers"] = [
   CredentialsProvider({
@@ -46,11 +72,12 @@ if (process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET) {
     GoogleProvider({
       clientId: process.env.GOOGLE_CLIENT_ID,
       clientSecret: process.env.GOOGLE_CLIENT_SECRET,
-    })
+    }),
   );
 }
 
 export const authOptions: NextAuthOptions = {
+  secret: getAuthSecret(),
   providers,
   session: { strategy: "jwt" },
   pages: { signIn: "/auth" },

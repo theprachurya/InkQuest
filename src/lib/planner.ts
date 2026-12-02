@@ -310,11 +310,16 @@ function escapeIcsText(val: string): string {
 }
 
 /** Export a notebook schedule as an RFC 5545 iCalendar (.ics) string. */
-export function scheduleToIcs(title: string, schedule: unknown, planId: string): string {
+export function scheduleToIcs(
+  title: string,
+  schedule: unknown,
+  planId: string,
+  extraEvents: Array<{ date: string; summary: string; description?: string }> = [],
+): string {
   const lines = [
     "BEGIN:VCALENDAR",
     "VERSION:2.0",
-    "PRODID:-//Study Quest//Study Schedule//EN",
+    "PRODID:-//InkQuest//Study Schedule//EN",
     `X-WR-CALNAME:${escapeIcsText(title)}`,
   ];
 
@@ -350,6 +355,146 @@ export function scheduleToIcs(title: string, schedule: unknown, planId: string):
     }
   }
 
+  extraEvents.forEach((ev, idx) => {
+    const compactDate = (ev.date || "").replace(/-/g, "");
+    if (!/^\d{8}$/.test(compactDate)) return;
+    lines.push(
+      "BEGIN:VEVENT",
+      `UID:extra-${planId}-${compactDate}-${idx}@inkquest`,
+      `DTSTAMP:${dtstamp}`,
+      `DTSTART;VALUE=DATE:${compactDate}`,
+      `SUMMARY:${escapeIcsText(ev.summary)}`,
+      `DESCRIPTION:${escapeIcsText(ev.description || title)}`,
+      "END:VEVENT",
+    );
+  });
+
   lines.push("END:VCALENDAR");
   return `${lines.join("\r\n")}\r\n`;
+}
+
+export function addOrUpdateScheduleBlock(
+  schedule: ScheduleMap,
+  dateStr: string,
+  block: ScheduleBlock,
+  replace?: { date: string; index: number },
+): ScheduleMap {
+  const next: ScheduleMap = {};
+  for (const [day, list] of Object.entries(schedule || {})) {
+    next[day] = Array.isArray(list) ? list.map((b) => ({ ...b })) : [];
+  }
+
+  if (replace && Array.isArray(next[replace.date]) && replace.index >= 0 && replace.index < next[replace.date].length) {
+    next[replace.date].splice(replace.index, 1);
+  }
+
+  const startMin = hhmmToMinutes(block.start_time, 9 * 60);
+  let endMin = hhmmToMinutes(block.end_time, startMin + 45);
+  if (endMin <= startMin) endMin = Math.min(23 * 60 + 59, startMin + 45);
+
+  const cleanBlock: ScheduleBlock = {
+    start_time: minutesToHhmm(startMin),
+    end_time: minutesToHhmm(endMin),
+    subject: String(block.subject || "Study").trim() || "Study",
+    task: String(block.task || "Study session").trim() || "Study session",
+  };
+
+  if (!Array.isArray(next[dateStr])) next[dateStr] = [];
+  next[dateStr].push(cleanBlock);
+  next[dateStr].sort((a, b) => hhmmToMinutes(a.start_time) - hhmmToMinutes(b.start_time));
+  return next;
+}
+
+export function deleteScheduleBlock(
+  schedule: ScheduleMap,
+  dateStr: string,
+  index: number,
+): ScheduleMap {
+  const next: ScheduleMap = {};
+  for (const [day, list] of Object.entries(schedule || {})) {
+    next[day] = Array.isArray(list) ? list.map((b) => ({ ...b })) : [];
+  }
+  if (Array.isArray(next[dateStr]) && index >= 0 && index < next[dateStr].length) {
+    next[dateStr].splice(index, 1);
+  }
+  return next;
+}
+
+/**
+ * Finds incomplete study blocks from past days (< todayStr) and redistributes them
+ * cleanly into upcoming active study days (>= todayStr) up to endDate.
+ */
+export function rescheduleMissedBlocks(
+  schedule: ScheduleMap,
+  completedBlocks: string[],
+  input: Pick<PlannerInput, "endDate" | "offDays">,
+  todayStr: string,
+): { schedule: ScheduleMap; movedCount: number } {
+  const completedSet = new Set(completedBlocks || []);
+  const next: ScheduleMap = {};
+  const missedBlocks: ScheduleBlock[] = [];
+
+  for (const [dateStr, blocks] of Object.entries(schedule || {}).sort(([a], [b]) => a.localeCompare(b))) {
+    if (!Array.isArray(blocks)) continue;
+    if (dateStr < todayStr) {
+      const kept: ScheduleBlock[] = [];
+      for (const b of blocks) {
+        const key = blockCompletionKey(dateStr, b.start_time, b.subject);
+        if (completedSet.has(key)) {
+          kept.push({ ...b });
+        } else {
+          missedBlocks.push({ ...b });
+        }
+      }
+      next[dateStr] = kept;
+    } else {
+      next[dateStr] = blocks.map((b) => ({ ...b }));
+    }
+  }
+
+  if (missedBlocks.length === 0) {
+    return { schedule: next, movedCount: 0 };
+  }
+
+  // Collect candidate dates from todayStr through max(endDate, todayStr + 14 days)
+  const start = new Date(`${todayStr}T00:00:00.000Z`);
+  const parsedEnd = isValidDate(input.endDate) ? new Date(`${input.endDate}T00:00:00.000Z`) : start;
+  const minEnd = new Date(start.getTime() + 6 * DAY_MS);
+  const targetEnd = parsedEnd > start ? parsedEnd : minEnd;
+
+  const candidateDays: string[] = [];
+  for (const d = new Date(start); d <= targetEnd; d.setUTCDate(d.getUTCDate() + 1)) {
+    const dayName = DAY_NAMES[d.getUTCDay()];
+    if (!input.offDays.includes(dayName)) {
+      candidateDays.push(d.toISOString().slice(0, 10));
+    }
+  }
+  if (candidateDays.length === 0) {
+    candidateDays.push(todayStr);
+  }
+
+  missedBlocks.forEach((blk) => {
+    // Pick the candidate day with the fewest scheduled blocks
+    candidateDays.sort((a, b) => (next[a]?.length || 0) - (next[b]?.length || 0) || a.localeCompare(b));
+    const destDate = candidateDays[0];
+    if (!Array.isArray(next[destDate])) next[destDate] = [];
+
+    const existing = next[destDate];
+    const duration = Math.max(25, hhmmToMinutes(blk.end_time) - hhmmToMinutes(blk.start_time));
+    const lastEnd =
+      existing.length > 0
+        ? Math.max(...existing.map((e) => hhmmToMinutes(e.end_time)))
+        : 9 * 60 - 10;
+    const startMin = Math.min(22 * 60, lastEnd + 10);
+    const endMin = Math.min(23 * 60 + 50, startMin + duration);
+
+    next[destDate].push({
+      start_time: minutesToHhmm(startMin),
+      end_time: minutesToHhmm(endMin),
+      subject: blk.subject,
+      task: blk.task.startsWith("[Rescheduled]") ? blk.task : `[Rescheduled] ${blk.task}`,
+    });
+  });
+
+  return { schedule: next, movedCount: missedBlocks.length };
 }

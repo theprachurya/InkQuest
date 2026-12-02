@@ -8,8 +8,8 @@ export default function DeleteNotebookButton({ notebookId }: { notebookId: strin
   const router = useRouter();
 
   const handleDelete = async (e: React.MouseEvent) => {
-    e.preventDefault(); // Prevent navigating if this is inside a link, though we'll position it carefully
-    if (!confirm("Are you sure you want to delete this study plan? This action cannot be undone.")) return;
+    e.preventDefault();
+    if (!confirm("Delete this study plan along with its flashcards, quiz attempts, and materials?")) return;
 
     setIsDeleting(true);
     try {
@@ -20,11 +20,11 @@ export default function DeleteNotebookButton({ notebookId }: { notebookId: strin
       if (res.ok) {
         router.refresh();
       } else {
-        alert("Failed to delete notebook.");
+        alert("Failed to delete study plan.");
       }
     } catch (e) {
       console.error(e);
-      alert("Error deleting notebook.");
+      alert("Error deleting study plan.");
     } finally {
       setIsDeleting(false);
     }
@@ -32,12 +32,14 @@ export default function DeleteNotebookButton({ notebookId }: { notebookId: strin
 
   return (
     <button
+      type="button"
       onClick={handleDelete}
       disabled={isDeleting}
-      className="absolute top-2 right-16 md:right-20 bg-error text-white font-label-mono text-label-mono px-2 py-1 border-2 border-black-border hover:bg-error-container hover:text-on-error-container transition-colors disabled:opacity-50 flex items-center justify-center z-10"
-      title="Delete Notebook"
+      className="bg-error text-white font-label-mono text-xs px-3 py-2 border-4 border-black-border hover:brightness-110 transition-colors disabled:opacity-50 flex items-center justify-center"
+      title="Delete Study Plan"
+      aria-label="Delete Study Plan"
     >
-      <span className="material-symbols-outlined text-[16px]">
+      <span className="material-symbols-outlined text-[18px]">
         {isDeleting ? "hourglass_empty" : "delete"}
       </span>
     </button>

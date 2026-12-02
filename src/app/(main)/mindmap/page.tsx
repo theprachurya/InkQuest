@@ -164,7 +164,7 @@ export default function MindMapPage() {
         <select
           value={selectedNotebookId}
           onChange={(e) => setSelectedNotebookId(e.target.value)}
-          className="bg-zap text-ink font-label-mono font-bold px-3 py-2 border-4 border-black-border brutal-shadow outline-none cursor-pointer -skew-x-2"
+          className="bg-zap text-[#141414] font-label-mono font-bold px-3 py-2 border-4 border-black-border brutal-shadow outline-none cursor-pointer -skew-x-2"
         >
           {notebooks.map((nb) => (
             <option key={nb._id} value={nb._id}>
@@ -244,7 +244,7 @@ export default function MindMapPage() {
                   type="text"
                   value={canonicalName}
                   onChange={(e) => setCanonicalName(e.target.value)}
-                  className="w-full bg-white border-2 border-black-border p-2 font-body-md font-bold focus:outline-none focus:border-primary"
+                  className="w-full bg-surface text-on-surface border-2 border-black-border p-2 font-body-md font-bold focus:outline-none focus:border-primary"
                   placeholder="e.g. Calculus Foundations"
                 />
               </div>

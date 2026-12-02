@@ -3,7 +3,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth/next";
 import { authOptions } from "@/lib/auth";
 import clientPromise, { buildNotebookIdQuery } from "@/lib/db";
-import { generateContent, isGeminiConfigured } from "@/lib/gemini";
+import { generateContent, resolveGeminiConfig } from "@/lib/gemini";
+import type { MaterialChunkRecord } from "@/lib/materials";
 import { extractJsonFromText, type NotebookRecord } from "@/lib/planner";
 import {
   flashcardsToAnkiTsv,
@@ -13,6 +14,68 @@ import {
   type FlashcardRecord,
   type Sm2Quality,
 } from "@/lib/sm2";
+
+async function buildDeckForNotebook(
+  notebook: NotebookRecord,
+  userId: string,
+  chunks: MaterialChunkRecord[],
+): Promise<Omit<FlashcardRecord, "_id">[]> {
+  const id = String(notebook._id);
+  const aiConfig = await resolveGeminiConfig(userId);
+  const notesText = [notebook.sourceNotes || "", ...chunks.map((c) => c.content)]
+    .filter(Boolean)
+    .join("\n\n")
+    .slice(0, 3500);
+
+  if (aiConfig.apiKey) {
+    try {
+      const prompt = `Create 6 concise active-recall flashcards in strict JSON {"cards": [{"subject": string, "front": string, "back": string}]} for "${notebook.title}".
+Subjects: ${(notebook.subjects || []).join(", ")}
+Topics: ${JSON.stringify(notebook.topicsBySubject || {})}
+Notes & Materials: ${notesText || notebook.generatedGuide || ""}`;
+
+      const raw = await generateContent(
+        prompt,
+        "Output valid JSON only containing key 'cards'. Keep answers concise and testable.",
+        { userId, responseMimeType: "application/json" },
+      );
+      const parsed = extractJsonFromText(raw) as {
+        cards?: Array<{ subject?: string; front?: string; back?: string }>;
+      } | null;
+
+      if (parsed && Array.isArray(parsed.cards) && parsed.cards.length > 0) {
+        const isoNow = new Date().toISOString();
+        const aiCards = parsed.cards
+          .filter((c) => c.front && c.back)
+          .slice(0, 10)
+          .map((c, idx) => ({
+            id: `fc_ai_${id}_${idx}_${crypto.randomUUID().slice(0, 6)}`,
+            notebookId: id,
+            userId,
+            subject: String(c.subject || notebook.subjects?.[0] || notebook.title),
+            front: String(c.front),
+            back: String(c.back),
+            easeFactor: 2.5,
+            intervalDays: 0,
+            repetitions: 0,
+            dueAt: isoNow,
+            createdAt: isoNow,
+          }));
+        if (aiCards.length > 0) return aiCards;
+      }
+    } catch (err) {
+      console.error("AI flashcard generation fallback:", err);
+    }
+  }
+
+  return generateStarterFlashcards(
+    {
+      ...notebook,
+      sourceNotes: notesText || notebook.sourceNotes,
+    },
+    userId,
+  );
+}
 
 export async function GET(
   req: NextRequest,
@@ -41,46 +104,12 @@ export async function GET(
     let cards = await col.find({ userId, notebookId: id }).sort({ createdAt: 1 }).toArray();
 
     if (cards.length === 0) {
-      let generated: Omit<FlashcardRecord, "_id">[] = [];
-      if (isGeminiConfigured()) {
-        try {
-          const prompt = `Create 6 concise active-recall flashcards in strict JSON {"cards": [{"subject": string, "front": string, "back": string}]} for "${notebook.title}".
-Subjects: ${(notebook.subjects || []).join(", ")}
-Topics: ${JSON.stringify(notebook.topicsBySubject || {})}
-Notes: ${(notebook.sourceNotes || notebook.generatedGuide || "").slice(0, 2500)}`;
-          const raw = await generateContent(
-            prompt,
-            "Output valid JSON only containing key 'cards'. Keep answers concise and testable.",
-          );
-          const parsed = extractJsonFromText(raw) as { cards?: Array<{ subject?: string; front?: string; back?: string }> } | null;
-          if (parsed && Array.isArray(parsed.cards) && parsed.cards.length > 0) {
-            const isoNow = new Date().toISOString();
-            generated = parsed.cards
-              .filter((c) => c.front && c.back)
-              .slice(0, 10)
-              .map((c, idx) => ({
-                id: `fc_ai_${id}_${idx}_${crypto.randomUUID().slice(0, 6)}`,
-                notebookId: id,
-                userId,
-                subject: String(c.subject || notebook.subjects?.[0] || notebook.title),
-                front: String(c.front),
-                back: String(c.back),
-                easeFactor: 2.5,
-                intervalDays: 0,
-                repetitions: 0,
-                dueAt: isoNow,
-                createdAt: isoNow,
-              }));
-          }
-        } catch (err) {
-          console.error("AI flashcard generation fallback:", err);
-        }
-      }
-
-      if (generated.length === 0) {
-        generated = generateStarterFlashcards(notebook, userId);
-      }
-
+      const chunks = await db
+        .collection<MaterialChunkRecord>("chunks")
+        .find({ userId, notebookId: id })
+        .limit(8)
+        .toArray();
+      const generated = await buildDeckForNotebook(notebook, userId, chunks);
       if (generated.length > 0) {
         await col.insertMany(generated);
         cards = await col.find({ userId, notebookId: id }).sort({ createdAt: 1 }).toArray();
@@ -126,7 +155,7 @@ export async function POST(
 
   try {
     const body = (await req.json()) as {
-      action?: "create" | "review";
+      action?: "create" | "review" | "synthesize_from_notes";
       front?: string;
       back?: string;
       subject?: string;
@@ -137,6 +166,29 @@ export async function POST(
     const client = await clientPromise;
     const db = client.db();
     const col = db.collection<FlashcardRecord>("flashcards");
+
+    if (body.action === "synthesize_from_notes") {
+      const notebook = await db
+        .collection<NotebookRecord>("notebooks")
+        .findOne(buildNotebookIdQuery(userId, id));
+      if (!notebook) {
+        return NextResponse.json({ error: "Notebook not found" }, { status: 404 });
+      }
+      const chunks = await db
+        .collection<MaterialChunkRecord>("chunks")
+        .find({ userId, notebookId: id })
+        .limit(10)
+        .toArray();
+      const existing = await col.find({ userId, notebookId: id }).toArray();
+      const existingFronts = new Set(existing.map((c) => c.front.trim().toLowerCase()));
+      const candidates = await buildDeckForNotebook(notebook, userId, chunks);
+      const fresh = candidates.filter((c) => !existingFronts.has(c.front.trim().toLowerCase()));
+      if (fresh.length > 0) {
+        await col.insertMany(fresh);
+      }
+      const allCards = await col.find({ userId, notebookId: id }).sort({ createdAt: 1 }).toArray();
+      return NextResponse.json({ ok: true, addedCount: fresh.length, cards: allCards });
+    }
 
     if (body.action === "review") {
       const cardId = String(body.cardId || "");

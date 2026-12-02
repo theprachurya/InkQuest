@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth/next";
 import { authOptions } from "@/lib/auth";
 import clientPromise, { buildNotebookIdQuery } from "@/lib/db";
-import { generateContent, isGeminiConfigured } from "@/lib/gemini";
+import { generateContent, resolveGeminiConfig } from "@/lib/gemini";
 import {
   buildFallbackSchedule,
   extractJsonFromText,
@@ -49,7 +49,8 @@ export async function POST(req: NextRequest) {
     let resources = notebook.resources || "";
     let schedule = null;
 
-    if (isGeminiConfigured()) {
+    const aiConfig = await resolveGeminiConfig(userId);
+    if (aiConfig.apiKey) {
       const systemInstruction = `You are an expert study planner. Generate a comprehensive study guide and daily schedule based on the user's subjects and difficulty settings.
 Allocate more time and focus to 'hard' subjects, moderate to 'medium', and less to 'easy'.
 Respond ONLY with a valid JSON object matching this structure:
@@ -76,10 +77,14 @@ End Date: ${notebook.endDate}
 Hours per Day: ${notebook.hoursPerDay || 2}
 Off Days: ${(notebook.offDays || []).join(", ") || "None"}
 Difficulty Settings: ${JSON.stringify(notebook.difficulty || {})}
+Topics: ${JSON.stringify(notebook.topicsBySubject || {})}
 Goal: ${notebook.learningGoal || "General study"}`;
 
       try {
-        const rawResponse = await generateContent(prompt, systemInstruction);
+        const rawResponse = await generateContent(prompt, systemInstruction, {
+          userId,
+          responseMimeType: "application/json",
+        });
         const parsedData = extractJsonFromText(rawResponse);
         if (parsedData && isValidScheduleMap(parsedData.schedule)) {
           guide = typeof parsedData.learning_guide === "string" ? parsedData.learning_guide : guide;

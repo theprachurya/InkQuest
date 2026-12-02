@@ -145,6 +145,28 @@ export default function FlashcardsPage() {
     }
   }
 
+  async function handleSyncFromNotes() {
+    setSubmitting(true);
+    setErrorMsg("");
+    try {
+      const res = await fetch(`/api/notebooks/${questId}/flashcards`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "synthesize_from_notes" }),
+      });
+      if (!res.ok) throw new Error("Failed to sync flashcards");
+      const data = (await res.json()) as { cards?: FlashcardRecord[] };
+      if (data.cards) {
+        setCards(data.cards);
+        setNowMs(Date.now());
+      }
+    } catch {
+      setErrorMsg("Could not synthesize flashcards from notes.");
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
   const dueCount = cards.filter((c) => {
     const t = new Date(c.dueAt).getTime();
     return !Number.isFinite(t) || t <= nowMs;
@@ -162,7 +184,7 @@ export default function FlashcardsPage() {
               setIsFlipped(false);
             }}
             className={`px-4 py-1.5 border-4 border-black-border font-label-mono text-xs uppercase font-bold ${
-              filterMode === "due" ? "bg-zap text-ink brutal-shadow" : "bg-surface text-on-surface"
+              filterMode === "due" ? "bg-zap text-[#141414] brutal-shadow" : "bg-surface text-on-surface"
             }`}
           >
             Due Now ({dueCount})
@@ -175,7 +197,7 @@ export default function FlashcardsPage() {
               setIsFlipped(false);
             }}
             className={`px-4 py-1.5 border-4 border-black-border font-label-mono text-xs uppercase font-bold ${
-              filterMode === "all" ? "bg-zap text-ink brutal-shadow" : "bg-surface text-on-surface"
+              filterMode === "all" ? "bg-zap text-[#141414] brutal-shadow" : "bg-surface text-on-surface"
             }`}
           >
             All Cards ({cards.length})
@@ -183,6 +205,14 @@ export default function FlashcardsPage() {
         </div>
 
         <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            disabled={submitting}
+            onClick={() => void handleSyncFromNotes()}
+            className="px-3 py-1.5 bg-zap text-[#141414] border-4 border-black-border font-label-mono text-xs uppercase font-bold brutal-shadow"
+          >
+            ⚡ Sync from Notes
+          </button>
           <button
             type="button"
             onClick={() => setShowAddForm((prev) => !prev)}
@@ -283,7 +313,7 @@ export default function FlashcardsPage() {
             className="cursor-pointer border-4 border-black-border bg-surface p-8 min-h-[240px] flex flex-col justify-between brutal-shadow transition-transform active:translate-y-0.5"
           >
             <div className="flex justify-between items-center font-label-mono text-xs uppercase text-on-surface-variant">
-              <span className="bg-zap text-ink border-2 border-black-border px-2 py-0.5 font-bold">
+              <span className="bg-zap text-[#141414] border-2 border-black-border px-2 py-0.5 font-bold">
                 {activeCard.subject}
               </span>
               <span>
@@ -319,7 +349,7 @@ export default function FlashcardsPage() {
                 type="button"
                 disabled={submitting}
                 onClick={() => void handleRate(3)}
-                className="bg-zap text-ink border-4 border-black-border p-3 font-headline-md uppercase brutal-shadow"
+                className="bg-zap text-[#141414] border-4 border-black-border p-3 font-headline-md uppercase brutal-shadow"
               >
                 2 · Hard
               </button>
@@ -335,7 +365,7 @@ export default function FlashcardsPage() {
                 type="button"
                 disabled={submitting}
                 onClick={() => void handleRate(5)}
-                className="bg-streak text-ink border-4 border-black-border p-3 font-headline-md uppercase brutal-shadow"
+                className="bg-streak text-[#141414] border-4 border-black-border p-3 font-headline-md uppercase brutal-shadow"
               >
                 4 · Easy
               </button>

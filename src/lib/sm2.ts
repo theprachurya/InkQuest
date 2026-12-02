@@ -1,4 +1,5 @@
-import type { NotebookRecord } from "@/lib/planner";
+import { extractKeyTermsAndTopics } from "./materials.ts";
+import type { NotebookRecord } from "./planner.ts";
 
 export type Sm2Quality = 1 | 3 | 4 | 5;
 
@@ -117,37 +118,50 @@ export function generateStarterFlashcards(
     }
   }
 
-  // Extract concise note lines from user-provided sourceNotes if supplied
+  // Extract concise note lines from user-provided sourceNotes or uploaded material text if supplied
   if (notebook.sourceNotes && notebook.sourceNotes.trim().length > 0) {
-    const lines = notebook.sourceNotes
-      .split(/\r?\n/)
-      .map((l) => l.trim().replace(/^[-*•]\s*/, ""))
-      .filter((l) => l.length >= 12)
-      .slice(0, 4);
-
-    for (const line of lines) {
-      const colonIdx = line.indexOf(":");
-      if (colonIdx > 2 && colonIdx < 60) {
-        const term = line.slice(0, colonIdx).trim();
-        const definition = line.slice(colonIdx + 1).trim();
-        cards.push({
-          id: `fc_${nbId}_note_${cards.length + 1}`,
-          notebookId: nbId,
-          userId,
-          subject: subjects[0],
-          front: `Define or explain: ${term}`,
-          back: definition,
-          easeFactor: 2.5,
-          intervalDays: 0,
-          repetitions: 0,
-          dueAt: isoNow,
-          createdAt: isoNow,
-        });
-      }
+    const { termPairs } = extractKeyTermsAndTopics(notebook.sourceNotes);
+    for (const pair of termPairs.slice(0, 8)) {
+      cards.push({
+        id: `fc_${nbId}_note_${cards.length + 1}`,
+        notebookId: nbId,
+        userId,
+        subject: subjects[0],
+        front: `Define or explain: ${pair.term}`,
+        back: pair.definition,
+        easeFactor: 2.5,
+        intervalDays: 0,
+        repetitions: 0,
+        dueAt: isoNow,
+        createdAt: isoNow,
+      });
     }
   }
 
   return cards;
+}
+
+export function createFlashcardFromMissedQuiz(
+  question: { subject: string; prompt: string; options: string[]; correctIndex: number; explanation: string },
+  notebookId: string,
+  userId: string,
+  now: Date = new Date(),
+): Omit<FlashcardRecord, "_id"> {
+  const isoNow = now.toISOString();
+  const answerText = question.options[question.correctIndex] || question.explanation;
+  return {
+    id: `fc_quiz_${notebookId}_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+    notebookId,
+    userId,
+    subject: question.subject || "General",
+    front: question.prompt,
+    back: `${answerText} — ${question.explanation}`.slice(0, 420),
+    easeFactor: 2.3,
+    intervalDays: 0,
+    repetitions: 0,
+    dueAt: isoNow,
+    createdAt: isoNow,
+  };
 }
 
 export function flashcardsToAnkiTsv(

@@ -10,6 +10,17 @@ interface SearchNotebookItem {
   subjects?: string[];
 }
 
+const QUICK_ROUTES = [
+  { label: "Today Command Center", href: "/today", tag: "DASHBOARD" },
+  { label: "Assignments & Deadlines", href: "/assignments", tag: "TASKS" },
+  { label: "Grades & GPA Predictor", href: "/grades", tag: "GPA" },
+  { label: "Study Plans Library", href: "/notebooks", tag: "PLANS" },
+  { label: "Deep Focus Timer", href: "/pomodoro", tag: "FOCUS" },
+  { label: "Mind Maps", href: "/mindmap", tag: "GRAPH" },
+  { label: "Analytics & Streaks", href: "/streaks", tag: "STATS" },
+  { label: "Config & Gemini API Key", href: "/settings", tag: "CONFIG" },
+];
+
 export function KeyboardShortcuts() {
   const router = useRouter();
   const [isHelpOpen, setIsHelpOpen] = useState(false);
@@ -50,7 +61,6 @@ export function KeyboardShortcuts() {
         target.isContentEditable);
 
     const handleKeyDown = (e: KeyboardEvent) => {
-      // Cmd/Ctrl + K opens quick notebook search
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
         setIsHelpOpen(false);
@@ -58,7 +68,6 @@ export function KeyboardShortcuts() {
         return;
       }
 
-      // '?' opens shortcut cheat sheet outside text inputs
       if (e.key === "?" && !e.metaKey && !e.ctrlKey && !isTypingTarget(e.target)) {
         e.preventDefault();
         setIsSearchOpen(false);
@@ -66,7 +75,6 @@ export function KeyboardShortcuts() {
         return;
       }
 
-      // Space toggles Pomodoro timer outside text inputs and interactive buttons
       if (
         e.code === "Space" &&
         !e.metaKey &&
@@ -96,27 +104,31 @@ export function KeyboardShortcuts() {
   const shortcuts = [
     { key: "?", description: "Toggle this cheat sheet" },
     { key: "Esc", description: "Close modals & drawers" },
-    { key: "Cmd / Ctrl + K", description: "Quick Search Study Plans" },
+    { key: "Cmd / Ctrl + K", description: "Quick Jump Plans & Tools" },
     { key: "Cmd / Ctrl + Enter", description: "Send AI Mentor Message" },
     { key: "Space", description: "Play/Pause Focus Timer or Flip Flashcard" },
   ];
 
-  const filtered = notebooks.filter((nb) => {
-    const q = query.trim().toLowerCase();
+  const q = query.trim().toLowerCase();
+  const filteredNotebooks = notebooks.filter((nb) => {
     if (!q) return true;
     const inTitle = nb.title.toLowerCase().includes(q);
     const inSubs = (nb.subjects || []).some((s) => s.toLowerCase().includes(q));
     return inTitle || inSubs;
   });
 
+  const filteredRoutes = QUICK_ROUTES.filter(
+    (r) => !q || r.label.toLowerCase().includes(q) || r.tag.toLowerCase().includes(q),
+  );
+
   return (
     <>
       {isSearchOpen && (
         <div className="fixed inset-0 z-[100] flex items-start justify-center bg-black/80 backdrop-blur-sm p-4 pt-20">
-          <Panel color="var(--paper)" className="max-w-xl w-full relative z-[100] shadow-[12px_12px_0px_0px_#141414]">
+          <Panel color="var(--paper)" className="max-w-xl w-full relative z-[100] shadow-[12px_12px_0px_0px_var(--ink)]">
             <div className="flex items-center justify-between border-b-4 border-black-border pb-3 mb-4">
               <h2 className="font-display-xl text-2xl uppercase -skew-x-2 text-primary">
-                Quick Plan Search
+                Quick Jump
               </h2>
               <button
                 onClick={() => setIsSearchOpen(false)}
@@ -130,37 +142,46 @@ export function KeyboardShortcuts() {
               type="text"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Filter notebooks by title or subject..."
+              placeholder="Jump to a study plan, tool, or subject..."
               className="w-full border-4 border-black-border p-3 font-body-md font-bold bg-surface outline-none focus:border-primary mb-4"
             />
-            <div className="max-h-72 overflow-y-auto space-y-2">
-              {loadingSearch ? (
-                <div className="font-label-mono text-sm py-4 text-center">Loading study plans...</div>
-              ) : filtered.length === 0 ? (
-                <div className="font-body-md text-sm py-4 text-center text-on-surface-variant">
-                  No matching study plans found.
-                </div>
-              ) : (
-                filtered.map((nb) => (
-                  <button
-                    key={nb._id}
-                    type="button"
-                    onClick={() => {
-                      setIsSearchOpen(false);
-                      router.push(`/notebooks/${nb._id}`);
-                    }}
-                    className="w-full text-left p-3 border-2 border-black-border bg-surface hover:bg-zap transition-colors flex items-center justify-between gap-2"
-                  >
-                    <div>
-                      <div className="font-headline-md text-base uppercase">{nb.title}</div>
-                      <div className="font-label-mono text-xs text-on-surface-variant">
-                        {(nb.subjects || []).join(" · ")}
-                      </div>
-                    </div>
-                    <span className="font-label-mono text-xs bg-ink text-white px-2 py-1">OPEN →</span>
-                  </button>
-                ))
+            <div className="max-h-80 overflow-y-auto space-y-2">
+              {loadingSearch && (
+                <div className="font-label-mono text-sm py-2 text-center">Loading study plans...</div>
               )}
+              {filteredNotebooks.map((nb) => (
+                <button
+                  key={nb._id}
+                  type="button"
+                  onClick={() => {
+                    setIsSearchOpen(false);
+                    router.push(`/notebooks/${nb._id}`);
+                  }}
+                  className="w-full text-left p-3 border-2 border-black-border bg-surface hover:bg-zap hover:text-[#141414] transition-colors flex items-center justify-between gap-2"
+                >
+                  <div>
+                    <div className="font-headline-md text-base uppercase">{nb.title}</div>
+                    <div className="font-label-mono text-xs text-on-surface-variant">
+                      {(nb.subjects || []).join(" · ")}
+                    </div>
+                  </div>
+                  <span className="font-label-mono text-xs bg-ink text-background px-2 py-1">PLAN →</span>
+                </button>
+              ))}
+              {filteredRoutes.map((rt) => (
+                <button
+                  key={rt.href}
+                  type="button"
+                  onClick={() => {
+                    setIsSearchOpen(false);
+                    router.push(rt.href);
+                  }}
+                  className="w-full text-left p-2.5 border-2 border-black-border bg-surface-container hover:bg-zap hover:text-[#141414] transition-colors flex items-center justify-between gap-2"
+                >
+                  <span className="font-headline-md text-sm uppercase">{rt.label}</span>
+                  <span className="font-label-mono text-xs border border-black-border px-2 py-0.5">{rt.tag}</span>
+                </button>
+              ))}
             </div>
           </Panel>
         </div>
@@ -168,10 +189,10 @@ export function KeyboardShortcuts() {
 
       {isHelpOpen && (
         <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/80 backdrop-blur-sm p-4">
-          <Panel color="var(--paper)" className="max-w-lg w-full relative z-[100] shadow-[12px_12px_0px_0px_#141414]">
+          <Panel color="var(--paper)" className="max-w-lg w-full relative z-[100] shadow-[12px_12px_0px_0px_var(--ink)]">
             <button
               onClick={() => setIsHelpOpen(false)}
-              className="absolute -top-4 -right-4 w-10 h-10 bg-pow text-white border-4 border-black-border rounded-full flex items-center justify-center font-bold text-xl hover:scale-110 transition-transform z-10 shadow-[2px_2px_0px_0px_#141414]"
+              className="absolute -top-4 -right-4 w-10 h-10 bg-pow text-white border-4 border-black-border rounded-full flex items-center justify-center font-bold text-xl hover:scale-110 transition-transform z-10"
             >
               X
             </button>
@@ -189,12 +210,6 @@ export function KeyboardShortcuts() {
                   </span>
                 </div>
               ))}
-            </div>
-
-            <div className="mt-8 bg-zap p-3 border-4 border-black-border -skew-x-1">
-              <p className="font-label-mono text-xs uppercase text-center font-bold text-ink">
-                Master these commands to navigate InkQuest faster!
-              </p>
             </div>
           </Panel>
         </div>

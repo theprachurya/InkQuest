@@ -1,9 +1,11 @@
 "use client";
 
 import { useState, useEffect, useMemo } from "react";
+import Link from "next/link";
 import { useParams } from "next/navigation";
 import dynamic from "next/dynamic";
 import { Panel } from "@/components/comic/Panel";
+import { toLocalYyyyMmDd } from "@/lib/dates";
 import {
   blockCompletionKey,
   computePlanAnalytics,
@@ -36,7 +38,17 @@ export default function PlanPage() {
   const [loadingVideos, setLoadingVideos] = useState(false);
   const [activeVideoSubject, setActiveVideoSubject] = useState<string>("");
   const [repairing, setRepairing] = useState(false);
+  const [rescheduling, setRescheduling] = useState(false);
+  const [statusBanner, setStatusBanner] = useState("");
   const [completedBlocks, setCompletedBlocks] = useState<string[]>([]);
+
+  // Add study block form
+  const [showAddBlock, setShowAddBlock] = useState(false);
+  const [newDate, setNewDate] = useState(() => toLocalYyyyMmDd(new Date()));
+  const [newStart, setNewStart] = useState("18:00");
+  const [newEnd, setNewEnd] = useState("19:00");
+  const [newSubject, setNewSubject] = useState("");
+  const [newTask, setNewTask] = useState("");
 
   useEffect(() => {
     async function loadNotebook() {
@@ -51,6 +63,7 @@ export default function PlanPage() {
             );
             if (data.notebook.subjects?.length > 0) {
               setActiveVideoSubject(data.notebook.subjects[0]);
+              setNewSubject(data.notebook.subjects[0]);
             }
           }
         }
@@ -80,6 +93,7 @@ export default function PlanPage() {
 
   async function handleRepairPlan() {
     setRepairing(true);
+    setStatusBanner("");
     try {
       const res = await fetch("/api/plan/repair", {
         method: "POST",
@@ -100,14 +114,82 @@ export default function PlanPage() {
               }
             : prev,
         );
+        setStatusBanner("Schedule repaired & normalized across your date range.");
       } else {
-        alert("Failed to repair schedule");
+        setStatusBanner("Failed to repair schedule.");
       }
     } catch (err) {
       console.error(err);
-      alert("Error repairing schedule");
+      setStatusBanner("Error repairing schedule.");
     } finally {
       setRepairing(false);
+    }
+  }
+
+  async function handleAdaptiveReschedule() {
+    setRescheduling(true);
+    setStatusBanner("");
+    try {
+      const res = await fetch(`/api/notebooks/${questId}/schedule`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "reschedule_missed" }),
+      });
+      const data = (await res.json()) as {
+        schedule?: NotebookRecord["generatedSchedule"];
+        movedCount?: number;
+        error?: string;
+      };
+      if (res.ok && data.schedule) {
+        setNotebook((prev) => (prev ? { ...prev, generatedSchedule: data.schedule } : prev));
+        setStatusBanner(
+          data.movedCount
+            ? `Adaptively rescheduled ${data.movedCount} incomplete past block${data.movedCount === 1 ? "" : "s"} into upcoming days.`
+            : "No missed past blocks found — you are right on track!",
+        );
+      } else {
+        setStatusBanner(data.error || "Unable to reschedule missed blocks.");
+      }
+    } finally {
+      setRescheduling(false);
+    }
+  }
+
+  async function handleAddBlock(e: React.FormEvent) {
+    e.preventDefault();
+    if (!newTask.trim()) return;
+    const res = await fetch(`/api/notebooks/${questId}/schedule`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: "add",
+        date: newDate,
+        block: {
+          start_time: newStart,
+          end_time: newEnd,
+          subject: newSubject || notebook?.subjects?.[0] || "Study",
+          task: newTask.trim(),
+        },
+      }),
+    });
+    const data = (await res.json()) as { schedule?: NotebookRecord["generatedSchedule"] };
+    if (res.ok && data.schedule) {
+      setNotebook((prev) => (prev ? { ...prev, generatedSchedule: data.schedule } : prev));
+      setNewTask("");
+      setShowAddBlock(false);
+      setStatusBanner(`Added study block on ${newDate}.`);
+    }
+  }
+
+  async function handleDeleteBlock(dateStr: string, index: number) {
+    const res = await fetch(`/api/notebooks/${questId}/schedule`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "delete", date: dateStr, index }),
+    });
+    const data = (await res.json()) as { schedule?: NotebookRecord["generatedSchedule"] };
+    if (res.ok && data.schedule) {
+      setNotebook((prev) => (prev ? { ...prev, generatedSchedule: data.schedule } : prev));
     }
   }
 
@@ -173,6 +255,7 @@ export default function PlanPage() {
   }
 
   const dates = Object.keys(scheduleObj).sort();
+  const todayStr = toLocalYyyyMmDd(new Date());
 
   const calendarEvents = dates.flatMap((dateStr) => {
     const blocks: ScheduleBlock[] = scheduleObj[dateStr] || [];
@@ -187,70 +270,67 @@ export default function PlanPage() {
   });
 
   return (
-    <div className="h-full overflow-y-auto flex flex-col gap-8 pb-16">
-      {/* Learning Guide Summary */}
+    <div className="flex flex-col gap-6 pb-16">
       {notebook.generatedGuide && (
-        <section>
-          <Panel color="var(--paper)" className="border-4 border-black-border brutal-shadow">
-            <h2 className="font-headline-md text-2xl uppercase text-primary mb-3 border-b-4 border-black-border pb-1 inline-block -skew-x-2">
-              AI Learning Guide
+        <Panel color="var(--paper)" className="border-4 border-black-border brutal-shadow">
+          <div className="flex flex-wrap justify-between items-center gap-2 mb-3 border-b-4 border-black-border pb-2">
+            <h2 className="font-headline-md text-2xl uppercase text-primary -skew-x-2">
+              {notebook.title} — Study Guide
             </h2>
-            <p className="font-body-md text-lg leading-relaxed whitespace-pre-wrap font-bold text-on-surface">
-              {notebook.generatedGuide}
-            </p>
-          </Panel>
-        </section>
+            <span className="font-label-mono text-xs uppercase font-bold text-on-surface-variant">
+              {notebook.startDate} → {notebook.endDate}
+            </span>
+          </div>
+          <p className="font-body-md text-base leading-relaxed whitespace-pre-wrap font-bold text-on-surface">
+            {notebook.generatedGuide}
+          </p>
+        </Panel>
       )}
 
-      {/* Progress & Subject Hours Breakdown (merged from AI-Study-Planner) */}
-      <section>
-        <Panel color="var(--paper)" className="border-4 border-black-border brutal-shadow p-6 space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-4">
-            <div>
-              <h2 className="font-headline-md text-xl uppercase text-on-surface">Plan Progress</h2>
-              <p className="font-label-mono text-xs text-on-surface-variant">
-                {analytics.completedSessions} of {analytics.totalSessions} sessions completed ·{" "}
-                {analytics.totalHours}h total across {analytics.activeDays} study days
-              </p>
-            </div>
-            <div className="font-display-xl text-3xl text-primary -skew-x-2">
-              {analytics.progressPct}%
-            </div>
+      {/* Progress & Subject Hours Breakdown */}
+      <Panel color="var(--paper)" className="border-4 border-black-border brutal-shadow p-6 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div>
+            <h2 className="font-headline-md text-xl uppercase text-on-surface">Plan Progress</h2>
+            <p className="font-label-mono text-xs text-on-surface-variant">
+              {analytics.completedSessions} of {analytics.totalSessions} sessions completed ·{" "}
+              {analytics.totalHours}h total across {analytics.activeDays} study days
+            </p>
           </div>
+          <div className="font-display-xl text-3xl text-primary -skew-x-2">{analytics.progressPct}%</div>
+        </div>
 
-          <div className="h-5 w-full bg-white border-4 border-black-border">
-            <div
-              className="h-full bg-streak border-r-4 border-black-border transition-all"
-              style={{ width: `${analytics.progressPct}%` }}
-            />
+        <div className="h-5 w-full bg-background border-4 border-black-border">
+          <div
+            className="h-full bg-streak border-r-2 border-black-border transition-all"
+            style={{ width: `${analytics.progressPct}%` }}
+          />
+        </div>
+
+        {analytics.subjectBreakdown.length > 0 && (
+          <div className="flex flex-wrap gap-2 pt-1">
+            {analytics.subjectBreakdown.map((item) => (
+              <span
+                key={item.subject}
+                className="font-label-mono text-xs uppercase bg-surface border-2 border-black-border px-2.5 py-1 font-bold"
+              >
+                {item.subject}: {item.hours}h
+              </span>
+            ))}
           </div>
+        )}
+      </Panel>
 
-          {analytics.subjectBreakdown.length > 0 && (
-            <div className="flex flex-wrap gap-2 pt-1">
-              {analytics.subjectBreakdown.map((item) => (
-                <span
-                  key={item.subject}
-                  className="font-label-mono text-xs uppercase bg-surface border-2 border-black-border px-2.5 py-1 font-bold"
-                >
-                  {item.subject}: {item.hours}h
-                </span>
-              ))}
-            </div>
-          )}
-        </Panel>
-      </section>
-
-      {/* View Switcher & Actions */}
-      <div className="flex flex-wrap items-center justify-between gap-4">
+      {/* View Switcher & Schedule Actions */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2">
-          <span className="font-label-mono text-sm uppercase font-bold">View:</span>
           {(["list", "calendar", "raw"] as const).map((mode) => (
             <button
               key={mode}
               onClick={() => setViewMode(mode)}
               className={`px-4 py-2 font-headline-md uppercase border-4 border-black-border -skew-x-2 transition-transform ${
                 viewMode === mode
-                  ? "bg-zap text-ink brutal-shadow scale-105"
+                  ? "bg-zap text-[#141414] brutal-shadow scale-105"
                   : "bg-surface text-on-surface hover:bg-surface-variant"
               }`}
             >
@@ -259,31 +339,114 @@ export default function PlanPage() {
           ))}
         </div>
 
-        <div className="flex flex-wrap items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setShowAddBlock((p) => !p)}
+            className="font-label-mono text-xs uppercase font-bold px-3 py-2 border-2 border-black-border bg-pow text-white"
+          >
+            {showAddBlock ? "Close Block Form" : "+ Add Session"}
+          </button>
+          <button
+            type="button"
+            onClick={() => void handleAdaptiveReschedule()}
+            disabled={rescheduling}
+            className="font-label-mono text-xs uppercase font-bold px-3 py-2 border-2 border-black-border bg-zap text-[#141414]"
+          >
+            {rescheduling ? "Rescheduling..." : "⚡ Reschedule Missed"}
+          </button>
           <a
             href={`/api/notebooks/${questId}/export.ics`}
-            className="font-label-mono text-xs uppercase px-4 py-2 border-2 border-black-border bg-secondary text-white hover:brightness-110 transition-colors font-bold"
+            className="font-label-mono text-xs uppercase px-3 py-2 border-2 border-black-border bg-secondary text-white font-bold"
           >
             Export .ICS
           </a>
           <button
             onClick={handleRepairPlan}
             disabled={repairing}
-            className="font-label-mono text-xs uppercase px-4 py-2 border-2 border-black-border bg-tertiary-container text-on-tertiary-container hover:bg-tertiary hover:text-white transition-colors"
+            className="font-label-mono text-xs uppercase px-3 py-2 border-2 border-black-border bg-surface text-on-surface font-bold"
           >
-            {repairing ? "Repairing..." : "Repair / Fix Plan"}
+            {repairing ? "Repairing..." : "Repair Plan"}
           </button>
         </div>
       </div>
 
-      {/* Schedule Panel based on viewMode */}
-      <section>
-        <h2 className="font-display-xl text-3xl uppercase text-primary -skew-x-2 mb-4">
-          Today&apos;s Study Plan
-        </h2>
+      {statusBanner && (
+        <div className="border-4 border-black-border bg-streak/25 p-3 font-label-mono text-xs font-bold uppercase">
+          {statusBanner}
+        </div>
+      )}
 
+      {showAddBlock && (
+        <Panel color="var(--paper)" className="p-4">
+          <form onSubmit={handleAddBlock} className="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
+            <div className="md:col-span-3">
+              <label className="block font-label-mono text-xs uppercase font-bold mb-1">Date</label>
+              <input
+                type="date"
+                required
+                value={newDate}
+                onChange={(e) => setNewDate(e.target.value)}
+                className="w-full border-2 border-black-border p-2 bg-surface font-bold"
+              />
+            </div>
+            <div className="md:col-span-2">
+              <label className="block font-label-mono text-xs uppercase font-bold mb-1">Start</label>
+              <input
+                type="time"
+                required
+                value={newStart}
+                onChange={(e) => setNewStart(e.target.value)}
+                className="w-full border-2 border-black-border p-2 bg-surface font-bold"
+              />
+            </div>
+            <div className="md:col-span-2">
+              <label className="block font-label-mono text-xs uppercase font-bold mb-1">End</label>
+              <input
+                type="time"
+                required
+                value={newEnd}
+                onChange={(e) => setNewEnd(e.target.value)}
+                className="w-full border-2 border-black-border p-2 bg-surface font-bold"
+              />
+            </div>
+            <div className="md:col-span-2">
+              <label className="block font-label-mono text-xs uppercase font-bold mb-1">Subject</label>
+              <select
+                value={newSubject}
+                onChange={(e) => setNewSubject(e.target.value)}
+                className="w-full border-2 border-black-border p-2 bg-surface font-bold"
+              >
+                {(notebook.subjects || ["General"]).map((s) => (
+                  <option key={s} value={s}>
+                    {s}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="md:col-span-3 flex gap-2">
+              <input
+                required
+                value={newTask}
+                onChange={(e) => setNewTask(e.target.value)}
+                placeholder="Study task..."
+                className="w-full border-2 border-black-border p-2 bg-surface font-bold"
+              />
+              <button
+                type="submit"
+                className="bg-secondary text-white font-label-mono text-xs uppercase font-bold px-3 border-2 border-black-border shrink-0"
+              >
+                Add
+              </button>
+            </div>
+          </form>
+        </Panel>
+      )}
+
+      {/* Schedule Panel */}
+      <section>
         {viewMode === "list" && (
-          <div className="bg-surface border-4 border-black-border brutal-shadow p-6 flex flex-col gap-6">
+          <div className="bg-surface border-4 border-black-border brutal-shadow p-5 flex flex-col gap-6">
             {dates.length === 0 ? (
               <div className="text-center py-8">
                 <p className="font-body-md text-lg font-bold mb-4">No scheduled time blocks found.</p>
@@ -297,17 +460,25 @@ export default function PlanPage() {
             ) : (
               dates.map((dateStr) => {
                 const blocks: ScheduleBlock[] = scheduleObj[dateStr] || [];
+                const isToday = dateStr === todayStr;
                 return (
-                  <div key={dateStr} className="space-y-4">
-                    <h3 className="font-headline-md text-xl uppercase bg-primary text-on-primary px-3 py-1 border-2 border-black-border inline-block -skew-x-2">
-                      {dateStr}
-                    </h3>
+                  <div key={dateStr} className="space-y-3">
+                    <div className="flex items-center gap-2">
+                      <h3 className="font-headline-md text-lg uppercase bg-primary text-on-primary px-3 py-1 border-2 border-black-border inline-block -skew-x-2">
+                        {dateStr}
+                      </h3>
+                      {isToday && (
+                        <span className="bg-zap text-[#141414] font-label-mono text-xs font-bold px-2 py-0.5 border-2 border-black-border">
+                          TODAY
+                        </span>
+                      )}
+                    </div>
                     {blocks.length === 0 ? (
                       <p className="font-label-mono text-xs uppercase text-on-surface-variant pl-2">
                         Rest / Off Day
                       </p>
                     ) : (
-                      <div className="flex flex-col gap-3 pl-2">
+                      <div className="flex flex-col gap-2.5 pl-1">
                         {blocks.map((item, idx) => {
                           const itemKey = blockCompletionKey(dateStr, item.start_time, item.subject);
                           const isDone = completedBlocks.includes(itemKey);
@@ -315,38 +486,55 @@ export default function PlanPage() {
                           return (
                             <div
                               key={`${itemKey}-${idx}`}
-                              onClick={() => void toggleTaskCompleted(itemKey)}
-                              className={`flex items-center gap-4 border-4 border-black-border p-3 transition-colors cursor-pointer ${
-                                isDone ? "bg-streak/20 opacity-75" : "bg-white hover:bg-surface-container"
+                              className={`flex flex-wrap items-center gap-3 border-4 border-black-border p-3 transition-colors ${
+                                isDone ? "bg-streak/20 opacity-80" : "bg-background hover:bg-surface-container"
                               }`}
                             >
-                              <div
+                              <button
+                                type="button"
+                                onClick={() => void toggleTaskCompleted(itemKey)}
+                                aria-label={`Toggle ${item.task}`}
                                 className={`w-8 h-8 shrink-0 border-4 border-black-border flex items-center justify-center -skew-x-2 ${
-                                  isDone ? "bg-streak" : "bg-background"
+                                  isDone ? "bg-streak text-[#141414]" : "bg-surface"
                                 }`}
                               >
                                 {isDone && (
-                                  <span className="material-symbols-outlined text-ink font-black text-xl">
-                                    check
-                                  </span>
+                                  <span className="material-symbols-outlined font-black text-xl">check</span>
                                 )}
-                              </div>
-                              <div className="flex-1">
-                                <div
-                                  className={`font-headline-md text-lg uppercase ${
-                                    isDone ? "line-through opacity-70" : ""
-                                  }`}
-                                >
+                              </button>
+
+                              <div
+                                onClick={() => void toggleTaskCompleted(itemKey)}
+                                className="flex-1 min-w-[200px] cursor-pointer"
+                              >
+                                <div className={`font-headline-md text-base uppercase ${isDone ? "line-through opacity-70" : ""}`}>
                                   {item.task}
                                 </div>
-                                <div className="font-label-mono text-xs text-on-surface-variant flex gap-2 mt-1">
-                                  <span className="bg-tertiary-container text-on-tertiary-container px-1 py-0.5 border border-black-border font-bold">
+                                <div className="font-label-mono text-xs text-on-surface-variant flex flex-wrap gap-2 mt-1">
+                                  <span className="bg-zap text-[#141414] px-1.5 py-0.5 border border-black-border font-bold">
                                     {item.start_time} - {item.end_time}
                                   </span>
-                                  <span className="bg-secondary-container text-on-secondary-container px-1 py-0.5 border border-black-border font-bold">
+                                  <span className="bg-secondary text-white px-1.5 py-0.5 border border-black-border font-bold">
                                     {item.subject}
                                   </span>
                                 </div>
+                              </div>
+
+                              <div className="flex items-center gap-2 shrink-0">
+                                <Link
+                                  href={`/pomodoro?notebookId=${encodeURIComponent(questId)}&subject=${encodeURIComponent(item.subject)}&task=${encodeURIComponent(item.task)}`}
+                                  className="bg-pow text-white font-label-mono text-xs uppercase font-bold px-2.5 py-1 border-2 border-black-border"
+                                >
+                                  Focus →
+                                </Link>
+                                <button
+                                  type="button"
+                                  onClick={() => void handleDeleteBlock(dateStr, idx)}
+                                  title="Remove session"
+                                  className="border-2 border-black-border bg-surface text-error px-2 py-1 font-label-mono text-xs font-bold hover:bg-error hover:text-white"
+                                >
+                                  ✕
+                                </button>
                               </div>
                             </div>
                           );
@@ -378,7 +566,7 @@ export default function PlanPage() {
 
         {viewMode === "raw" && (
           <div className="bg-surface border-4 border-black-border brutal-shadow p-6">
-            <pre className="font-label-mono text-sm bg-ink text-streak p-4 overflow-x-auto border-2 border-black-border">
+            <pre className="font-label-mono text-sm bg-[#141414] text-[#4ade80] p-4 overflow-x-auto border-2 border-black-border">
               {JSON.stringify(scheduleObj, null, 2)}
             </pre>
           </div>
@@ -388,7 +576,7 @@ export default function PlanPage() {
       {/* Recommended Videos Panel */}
       <section>
         <div className="flex justify-between items-center mb-4">
-          <h2 className="font-display-xl text-3xl uppercase text-primary -skew-x-2">
+          <h2 className="font-display-xl text-2xl md:text-3xl uppercase text-primary -skew-x-2">
             Recommended Videos
           </h2>
         </div>
@@ -419,14 +607,26 @@ export default function PlanPage() {
             Scanning YouTube for {activeVideoSubject} videos...
           </div>
         ) : videos.length === 0 ? (
-          <Panel color="var(--paper)" className="text-center py-12 flex flex-col items-center">
-            <p className="font-body-md font-bold mb-4">Ready to learn more about {activeVideoSubject}?</p>
-            <button
-              onClick={() => fetchVideos(activeVideoSubject)}
-              className="bg-zap text-ink font-headline-md text-lg py-3 px-6 border-4 border-black-border brutal-shadow sticker-hover transition-all uppercase -skew-x-2"
-            >
-              Load Video Recommendations
-            </button>
+          <Panel color="var(--paper)" className="text-center py-10 flex flex-col items-center">
+            <p className="font-body-md font-bold mb-4">
+              Search curated tutorials for {activeVideoSubject} (requires optional YOUTUBE_API_KEY, or search YouTube directly):
+            </p>
+            <div className="flex flex-wrap gap-3 justify-center">
+              <button
+                onClick={() => fetchVideos(activeVideoSubject)}
+                className="bg-zap text-[#141414] font-headline-md text-base py-2.5 px-5 border-4 border-black-border brutal-shadow uppercase -skew-x-2"
+              >
+                Load API Video Recs
+              </button>
+              <a
+                href={`https://www.youtube.com/results?search_query=${encodeURIComponent(activeVideoSubject + " lecture tutorial")}`}
+                target="_blank"
+                rel="noreferrer"
+                className="bg-surface text-on-surface font-headline-md text-base py-2.5 px-5 border-4 border-black-border brutal-shadow uppercase -skew-x-2"
+              >
+                Open YouTube Search ↗
+              </a>
+            </div>
           </Panel>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
@@ -452,7 +652,7 @@ export default function PlanPage() {
                     href={`https://www.youtube.com/watch?v=${vid.videoId}`}
                     target="_blank"
                     rel="noreferrer"
-                    className="mt-auto block text-center w-full border-4 border-black-border bg-pow text-white font-headline-md py-2 uppercase -skew-x-2 active:translate-y-1 active:translate-x-1 hover:brightness-110"
+                    className="mt-auto block text-center w-full border-4 border-black-border bg-pow text-white font-headline-md py-2 uppercase -skew-x-2 hover:brightness-110"
                   >
                     Watch Video
                   </a>
